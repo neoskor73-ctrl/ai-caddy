@@ -436,6 +436,7 @@ function hydrate(raw){
     s.course.id = s.course.id || SERENITY.id; s.courses = {[s.course.id]: s.course}; s.courseId = s.course.id;
   }
   delete s.course;
+  if(!s.elevV2){ for(const c of Object.values(s.courses)) for(const h of c.holes){ h.gElev = null; delete h.tElev; } s.elevV2 = true; } // 높이 계산 방식 변경
   s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, agreen:true, rate:1.05, key:"", bet:1000, dbl:"0" }, s.set||{});
   s.round.pins = s.round.pins || {}; s.round.mates = s.round.mates || [];
   if(!s.courses[s.courseId]) s.courseId = Object.keys(s.courses)[0];
@@ -614,11 +615,19 @@ async function elevOf(points){
   const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lng}`);
   return (await r.json()).elevation;
 }
+// 무료 지형 자료(약 90m 칸)는 산에서 칸마다 값이 튄다 → 가운데(2배)와 둘레 60m 네 점을 평균해 부드럽게
+async function elevSmooth(points){
+  const pts = []; for(const p of points){ pts.push(p, p); for(const b of [0,90,180,270]) pts.push(offset(p, b, 60)); }
+  const e = []; for(let i=0;i<pts.length;i+=96) e.push(...await elevOf(pts.slice(i, i+96)));
+  return points.map((_,k)=> e.slice(k*6, k*6+6).reduce((s,x)=>s+x,0)/6);
+}
+// 고저차 보정 한도: 20m, 그리고 거리의 20%를 넘지 않게
+const elevCap = (diff, d)=>{ const m = Math.min(20, Math.max(3, d*0.2)); return Math.max(-m, Math.min(m, diff)); };
 async function ensureElev(){
   const h = hole(); if(h.green) ensureSlope(h);
   try{
-    if(h.green && h.gElev==null){ const [e] = await elevOf([h.green]); h.gElev = e; save(); }
-    if(me && (!meElevAt || dist(meElevAt, me) > 15)){ const [e] = await elevOf([me]); meElev = e; meElevAt = me.slice(); }
+    if(h.green && h.gElev==null){ const [e] = await elevSmooth([h.green]); h.gElev = e; save(); }
+    if(me && (!meElevAt || dist(meElevAt, me) > 15)){ const [e] = await elevSmooth([me]); meElev = e; meElevAt = me.slice(); }
     update(false);
   }catch(e){}
 }
@@ -627,7 +636,7 @@ async function ensureElev(){
 function playsLike(from, to, toElev){
   const d = dist(from,to); if(d==null) return null;
   const out = { d, plays:d, elev:0, wind:0, temp:0, rain:0, drift:0, head:0, cross:0 };
-  if(toElev!=null && meElev!=null) out.elev = Math.max(-30, Math.min(30, toElev - meElev));
+  if(toElev!=null && meElev!=null) out.elev = elevCap(toElev - meElev, d);
   if(weather){
     const a = rad(weather.wd - bearing(from,to));
     out.head = weather.ws*Math.cos(a); out.cross = weather.ws*Math.sin(a);
@@ -982,7 +991,7 @@ async function ensureHoleElevs(holes){
   if(!need.length) return;
   try{
     const pts = []; need.forEach(h=>{ pts.push(h.tee, h.green); });
-    const e = await elevOf(pts); need.forEach((h,i)=>{ h.tElev = e[i*2]; h.gElev = e[i*2+1]; }); save(); renderBrief();
+    const e = await elevSmooth(pts); need.forEach((h,i)=>{ h.tElev = e[i*2]; h.gElev = e[i*2+1]; }); save(); renderBrief();
   }catch(err){}
 }
 function windOnHole(h){
@@ -1017,7 +1026,7 @@ function holeBrief(h){
   if(nearG.length) parts.push(`그린 주변에 ${[...new Set(nearG.map(x=>x.z.type))].join("·")} ${nearG.length}개가 있어요.`);
   // 공략
   const bag = bagSorted(); const elv = el||0;
-  const adj = (d)=>{ let p = d + Math.max(-30,Math.min(30,elv)); if(w){ p += w.head>0 ? d*0.022*w.head : d*0.011*w.head; } if(weather) p += d*(20-weather.t)*0.0015; return p; };
+  const adj = (d)=>{ let p = d + elevCap(elv, d); if(w){ p += w.head>0 ? d*0.022*w.head : d*0.011*w.head; } if(weather) p += d*(20-weather.t)*0.0015; return p; };
   if(h.par===3){
     const pk = pickClub(adj(L));
     if(pk) parts.push(`공략: 실제로는 ${Math.round(adj(L))}미터 보시고 ${pk.club.name}. 그린 깊이 ${h.depth||28}미터${nearG.length?", 짧거나 길면 해저드라 그린 가운데를 보세요":""}.`);
