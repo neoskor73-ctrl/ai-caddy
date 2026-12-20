@@ -1,6 +1,6 @@
 // 앱 화면과 골프장 지도 조각을 휴대폰에 보관해서 전파가 약해도 쓰게 함
-const APP = "aicaddy-app-v1", TILES = "aicaddy-tiles-v1";
-const SHELL = ["./", "index.html", "manifest.webmanifest", "icon.svg",
+const APP = "aicaddy-app-v2", TILES = "aicaddy-tiles-v1";
+const SHELL = ["./", "index.html", "manifest.webmanifest", "icon.svg", "courses.json",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
