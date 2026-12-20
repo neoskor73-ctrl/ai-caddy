@@ -170,6 +170,19 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
 .ho-card h2{margin:0;font-size:20px}
 .ho-name{font-family:var(--num);font-size:28px;font-weight:700;color:var(--accent);line-height:1}
 .leaflet-container{font-family:var(--body)}
+/* 샷 후보 (멈춤·스윙 감지) */
+#sc{position:fixed;left:50%;transform:translateX(-50%);top:calc(116px + env(safe-area-inset-top,0px));z-index:3200;width:min(440px,94vw);
+  background:#13201A;color:#fff;border-radius:16px;padding:10px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#sc[hidden]{display:none}
+#scWhy{flex:1;font-size:14px;line-height:1.35}
+#sc button{border:0;border-radius:12px;padding:12px 14px;font-weight:700;font-size:16px}
+#scYes{background:#1F6B3A;color:#fff}
+#scNo{background:#2B3A2F;color:#ddd}
+/* 사진으로 스코어 읽기 */
+.ptab input{width:38px;padding:4px 2px;text-align:center;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);font:inherit}
+.ptab td.diff input{border:2px solid var(--danger);color:var(--danger);font-weight:700}
+.ptab select{max-width:120px}
+.ptab th,.ptab td{padding:3px 2px}
 .mk{border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .mk-me{background:#2F80ED;width:18px;height:18px}
 .mk-tee{background:#fff;width:14px;height:14px;border-color:#13201A}
@@ -321,6 +334,12 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
         <h2>스코어카드 <span id="totalTxt" class="pill"></span></h2>
         <div class="tablewrap"><table id="scoreTable"></table></div>
       </div>
+      <div class="card" id="photoCard">
+        <h3>사진으로 스코어 읽기</h3>
+        <div class="note">종이 스코어카드나 다른 앱의 스코어 화면을 찍어 올리면 Claude가 홀별 타수를 읽어 표로 보여 줘요. 표를 확인하고 고친 뒤에 저장돼요. 내 기록과 다른 칸은 빨갛게 보여요. (설정에 Anthropic 키가 있어야 해요)</div>
+        <div class="row" style="margin-top:8px"><label class="btn sm" for="photoIn" style="text-align:center">스코어카드 사진 찍기 · 고르기</label><input type="file" id="photoIn" accept="image/*" hidden></div>
+        <div id="photoOut" style="margin-top:8px"></div>
+      </div>
       <div class="card" id="betCard">
         <h2>내기 정산 (타당)</h2>
         <div class="grid2">
@@ -426,6 +445,9 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sAGreen"> 그린 후보 위에 서면 이 홀 그린으로 자동 저장</label>
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sHoAsk"> 그린을 떠나면 "이번 홀 몇 타?" 물어보기</label>
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sTLearn"> 티 위치가 없는 홀은 첫 샷 자리를 티로 기억하기</label>
+        <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sStopAsk"> 걷다가 멈추면 "여기서 샷?" 물어보기</label>
+        <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sSwing"> (실험) 휴대폰 흔들림으로 스윙 감지해서 물어보기</label>
+        <div class="note">멈춤·스윙 감지는 기록하지 않고 위쪽에 "샷 +1" 단추만 띄워요. 카트로 이동하다 선 곳, 그린 위는 묻지 않아요. 스윙 감지는 연습 스윙도 잡을 수 있어서 기본으로 꺼 두었어요.</div>
         <div class="field"><label for="sRate">말 빠르기</label><input id="sRate" type="range" min="0.7" max="1.4" step="0.1"></div>
       </div>
       <div class="card stack">
@@ -471,6 +493,9 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
 </div>
 <div id="rmCover" hidden><span>잠김 · 길게 눌러 풀기</span></div>
 
+<!-- 샷 후보 (멈춤·스윙 감지) -->
+<div id="sc" hidden role="status"><span id="scWhy">여기서 멈췄어요</span><button id="scYes">샷 +1</button><button id="scNo">아니요</button></div>
+
 <!-- 홀 끝 확인 창 -->
 <div id="ho" hidden role="dialog" aria-modal="true" aria-labelledby="hoTitle">
   <div class="ho-card">
@@ -511,7 +536,7 @@ function defaults(){
   return { courses:{[c.id]:c}, courseId:c.id,
     bag: DEFAULT_BAG.map(([name,carry])=>({name,carry,log:[]})),
     round: newRound(18), cur: 0, history: [],
-    set: { voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, rate:1.05, key:"", bet:1000, dbl:"0" } };
+    set: { voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, stopask:true, swing:false, rate:1.05, key:"", bet:1000, dbl:"0" } };
 }
 let S;
 function hydrate(raw){
@@ -521,7 +546,7 @@ function hydrate(raw){
   }
   delete s.course;
   if(!s.elevV2){ for(const c of Object.values(s.courses)) for(const h of c.holes){ h.gElev = null; delete h.tElev; } s.elevV2 = true; } // 높이 계산 방식 변경
-  s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, rate:1.05, key:"", bet:1000, dbl:"0" }, s.set||{});
+  s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, stopask:true, swing:false, rate:1.05, key:"", bet:1000, dbl:"0" }, s.set||{});
   s.round.pins = s.round.pins || {}; s.round.mates = s.round.mates || [];
   if(!s.courses[s.courseId]) s.courseId = Object.keys(s.courses)[0];
   Object.defineProperty(s, "course", { get(){ return this.courses[this.courseId]; }, enumerable:false, configurable:true });
@@ -641,7 +666,7 @@ function detectCourse(){
 }
 
 /* ================= 상태 ================= */
-let me = null, meAcc = null, simulated = false, target = null;
+let me = null, meAcc = null, simulated = false, target = null, pendingShot = false;
 let meElev = null, meElevAt = null, weather = null, hourly = null;
 let tool = "measure", tab = "play", arcs = false;
 const fixes = [];
@@ -796,7 +821,7 @@ map.on("click",(e)=>{
   }
   else if(tool==="tee"){ const fn=()=>{ h.tee = p; }; if(h.tee) doWithUndo(`${holeLabel(h)} 티 다시 찍기`, fn); else { fn(); save(); toast(`${holeLabel(h)} 티 저장`); } }
   else if(tool==="hazard"){ h.hazards.push({ p, type:$("hazType").value }); save(); toast(`${$("hazType").value} 추가`, "되돌리기", ()=>{ h.hazards.pop(); save(); update(); }); }
-  else if(tool==="sim"){ simulated = true; setMe(p, 3); gpsStatus(3); ensureElev(); detectCourse(); autoGreen(); holeWatch(); }
+  else if(tool==="sim"){ simulated = true; setMe(p, 3); gpsStatus(3); ensureElev(); detectCourse(); autoGreen(); holeWatch(); stopWatch(); }
   else if(tool==="slope"){ if(h.green && dist(h.green,p) > 2){ doWithUndo(`${holeLabel(h)} 그린 경사 표시`, ()=>{ h.slopeUser = Math.round(bearing(h.green,p)); }); } tool = "measure"; renderTools(); }
   else if(tool==="pin"){ S.round.pins[S.cur] = p; save(); tool = "measure"; renderTools(); toast("오늘 핀 위치 저장"); }
   else { target = p; }
@@ -870,7 +895,9 @@ function startGps(){
     const good = fixes.filter(f=>f[2] <= Math.max(25, accuracy*1.5));
     const w = good.reduce((s,f)=>s+1/f[2],0);
     setMe([good.reduce((s,f)=>s+f[0]/f[2],0)/w, good.reduce((s,f)=>s+f[1]/f[2],0)/w], accuracy); gpsStatus(accuracy);
-    detectCourse(); autoGreen(); holeWatch(); autoAdvance(); ensureElev(); update();
+    motionFix(me, accuracy);
+    detectCourse(); autoGreen(); holeWatch(); autoAdvance(); ensureElev(); stopWatch(); update();
+    if(pendingShot && accuracy <= 30){ pendingShot = false; $("btnShot").onclick(); speak(`${roundHole().strokes}타째 기록했어요`); }
   },(err)=>{ gpsStatus(null); if(err.code===1) toast("위치 권한을 허용해 주세요 (브라우저 설정 → 위치)"); },
   { enableHighAccuracy:true, maximumAge:2000, timeout:20000 });
 }
@@ -1215,7 +1242,7 @@ $("btnShot").onclick = ()=>{
   const h = hole(); let learned = false;
   if(S.set.tlearn && !h.tee && !shots.some(s=>s.hole===S.cur) && (!h.green || (dist(me,h.green) > 80 && dist(me,h.green) < 700))){ h.tee = me.slice(); learned = true; msg += "티 위치 기억 · "; }
   const clubName = lastClub ? lastClub.club.name : (bagSorted()[0]||{name:"드라이버"}).name;
-  shots.push({ hole:S.cur, p:me.slice(), club:clubName, at:Date.now() });
+  shots.push({ hole:S.cur, p:me.slice(), club:clubName, at:Date.now() }); scHide();
   roundHole().strokes++;
   save(); update();
   toast(msg + `${roundHole().strokes}타째`, "취소", ()=>{ // 잘못 누른 샷 취소
@@ -1338,9 +1365,70 @@ function listen(onText){
   try{ r.start(); toast("듣고 있어요… 예: \"보기\", \"다섯 타 퍼트 둘\""); }catch(e){}
 }
 
+/* ================= 샷 후보: 멈춤 감지 · 스윙 감지 ================= */
+/* 걷다가 STOP_R 안에 STOP_MS 넘게 서 있으면 "여기서 샷?"을 띄움. 카트 속도(초속 2m 넘게)로 와서 선 곳은 건너뜀 */
+let STOP_MS = 12000; const STOP_R = 8;
+const stp = { a:null, t:0, done:0, fastAt:0, last:null };
+const sc = { p:null, t:null };
+function motionFix(p, acc){
+  const now = Date.now();
+  if(sw_ok(acc) && stp.last){ const dt = (now - stp.last.t)/1000; if(dt > 0.5 && dist(stp.last.p, p)/dt > 2) stp.fastAt = now; }
+  if(sw_ok(acc)) stp.last = { p:p.slice(), t:now };
+}
+const sw_ok = acc => acc!=null && acc <= 20;
+function stopWatch(now){
+  now = now || Date.now();
+  if(!me) return;
+  if(!$("sc").hidden && sc.p && dist(sc.p, me) > 25) scHide(); // 후보 자리에서 멀어지면 치움
+  if(!S.set.stopask || (meAcc!=null && meAcc > 20)) return;
+  if(!stp.a || dist(stp.a, me) > STOP_R){ stp.a = me.slice(); stp.t = now; return; }
+  if(now - stp.t < STOP_MS || stp.done === stp.t) return;
+  stp.done = stp.t;
+  if(stp.fastAt && stp.t - stp.fastAt < 8000) return; // 카트가 선 자리
+  shotCandidate("stop");
+}
+setInterval(()=>stopWatch(), 3000); // 서 있을 때는 위치 알림이 안 올 수 있어 3초마다 확인
+function shotCandidate(why){
+  const h = hole(); if(!me || !$("ho").hidden) return false;
+  if(h.green && dist(me, h.green) < (h.depth||28)/2 + 4) return false; // 그린 위(퍼트)는 묻지 않음
+  const hs = S.round.shots.filter(s=>s.hole===S.cur); const last = hs[hs.length-1];
+  if(last && dist(last.p, me) < 20 && Date.now() - (last.at||0) < 10*60000) return false; // 방금 기록한 자리
+  if(!$("sc").hidden && sc.p && dist(sc.p, me) < 20) return false;
+  sc.p = me.slice();
+  const n = (roundHole().strokes||0) + 1;
+  $("scWhy").textContent = (why==="swing" ? "스윙한 것 같아요." : "여기서 멈췄어요.") + ` 샷 기록할까요? (${n}타째)`;
+  $("sc").hidden = false; if(navigator.vibrate) navigator.vibrate(60);
+  clearTimeout(sc.t); sc.t = setTimeout(scHide, 45000);
+  return true;
+}
+function scHide(){ $("sc").hidden = true; clearTimeout(sc.t); }
+$("scYes").onclick = ()=>{ scHide(); $("btnShot").onclick(); };
+$("scNo").onclick = scHide;
+
+/* (실험) 움직임 센서: 큰 가속이나 빠른 회전이 생기면 스윙 후보 */
+let swingOn = false, swingLast = 0;
+function onMotion(e){
+  const a = e.acceleration, g = e.accelerationIncludingGravity, r = e.rotationRate;
+  let m = 0;
+  if(a && a.x!=null) m = Math.hypot(a.x, a.y, a.z);
+  else if(g && g.x!=null) m = Math.abs(Math.hypot(g.x, g.y, g.z) - 9.8);
+  const rot = r && r.alpha!=null ? Math.hypot(r.alpha, r.beta, r.gamma) : 0;
+  const now = Date.now();
+  if((m > 20 || rot > 700) && now - swingLast > 8000){ swingLast = now; shotCandidate("swing"); }
+}
+async function swingSet(on){
+  if(on && typeof DeviceMotionEvent!=="undefined" && typeof DeviceMotionEvent.requestPermission==="function"){
+    try{ if(await DeviceMotionEvent.requestPermission() !== "granted"){ toast("움직임 센서 사용을 허락하지 않았어요"); return false; } }
+    catch(e){ toast("움직임 센서 허락은 버튼을 누를 때만 받을 수 있어요. 라운드 모드를 켜면 다시 물어봐요"); return false; }
+  }
+  window.removeEventListener("devicemotion", onMotion); swingOn = false;
+  if(on && "DeviceMotionEvent" in window){ window.addEventListener("devicemotion", onMotion); swingOn = true; }
+  return on ? swingOn : true;
+}
+
 /* ================= 라운드 모드 ================= */
 let rmOn = false;
-function rmOpen(){ rmOn = true; $("rm").hidden = false; keepAwake(); rmRender(); if(!weather) loadWeather(); }
+function rmOpen(){ rmOn = true; $("rm").hidden = false; keepAwake(); rmRender(); if(!weather) loadWeather(); if(S.set.swing && !swingOn) swingSet(true); }
 function rmClose(){ rmOn = false; $("rm").hidden = true; $("rmCover").hidden = true; }
 function windLine(pl){
   if(!weather) return "바람 정보를 받는 중이에요";
@@ -1540,7 +1628,7 @@ $("btnClearHole").onclick = ()=>{ doWithUndo(`${holeLabel(hole())} 위치 지우
 /* ================= 설정 ================= */
 function syncSettings(){
   $("sCourse").value = S.course.name; $("sHoles").value = String(S.course.holes.length);
-  $("sVoice").checked = S.set.voice; $("sAuto").checked = S.set.auto; $("sDetect").checked = S.set.detect; $("sBrief").checked = S.set.brief; $("sAGreen").checked = S.set.agreen; $("sHoAsk").checked = S.set.hoask; $("sTLearn").checked = S.set.tlearn; $("sRate").value = S.set.rate;
+  $("sVoice").checked = S.set.voice; $("sAuto").checked = S.set.auto; $("sDetect").checked = S.set.detect; $("sBrief").checked = S.set.brief; $("sAGreen").checked = S.set.agreen; $("sHoAsk").checked = S.set.hoask; $("sTLearn").checked = S.set.tlearn; $("sStopAsk").checked = S.set.stopask; $("sSwing").checked = S.set.swing; $("sRate").value = S.set.rate;
   $("sKey").value = S.set.key ? "••••••••" : ""; $("betAmt").value = S.set.bet; $("betDouble").value = S.set.dbl;
 }
 $("sCourse").onchange = e=>{ S.course.name = e.target.value.trim()||S.course.name; save(); update(); renderCourseList(); };
@@ -1560,6 +1648,8 @@ $("sBrief").onchange = e=>{ S.set.brief = e.target.checked; save(); };
 $("sAGreen").onchange = e=>{ S.set.agreen = e.target.checked; save(); };
 $("sHoAsk").onchange = e=>{ S.set.hoask = e.target.checked; save(); };
 $("sTLearn").onchange = e=>{ S.set.tlearn = e.target.checked; save(); };
+$("sStopAsk").onchange = e=>{ S.set.stopask = e.target.checked; save(); if(!S.set.stopask) scHide(); };
+$("sSwing").onchange = async e=>{ const on = e.target.checked; const ok = await swingSet(on); S.set.swing = on && ok; e.target.checked = S.set.swing; save(); if(S.set.swing) toast("스윙 감지를 켰어요 (실험 기능)"); };
 $("sRate").onchange = e=>{ S.set.rate = Number(e.target.value); save(); speak("이 빠르기로 말할게요"); };
 $("btnSaveKey").onclick = ()=>{ const v=$("sKey").value.trim(); if(v && !v.startsWith("•")){ S.set.key = v; save(); $("sKey").value="••••••••"; toast("키를 저장했어요"); aiNote(); } };
 $("btnDelKey").onclick = ()=>{ S.set.key=""; save(); $("sKey").value=""; toast("키를 지웠어요"); aiNote(); };
@@ -1660,6 +1750,145 @@ async function ask(q){
   }
 }
 $("btnAsk").onclick = ()=>ask($("askInput").value);
+
+/* ================= 사진으로 스코어 읽기 (Claude) ================= */
+async function loadSdk(){ if(!Anthropic){ const mod = await import("https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.17.0/+esm"); Anthropic = mod.default || mod.Anthropic; } }
+async function shrinkImage(file){
+  const url = URL.createObjectURL(file);
+  try{
+    const img = await new Promise((ok, no)=>{ const i = new Image(); i.onload = ()=>ok(i); i.onerror = no; i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth*k); c.height = Math.round(img.naturalHeight*k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+const CARD_PROMPT = `이 사진은 골프 스코어카드(종이 카드 또는 스코어 앱 화면)입니다. 사람마다 홀별 타수를 읽어 JSON 하나로만 답하세요.
+형식: {"relative": false, "players": [{"name": "이름", "scores": [1번홀부터 차례로 숫자, 비었거나 못 읽으면 null], "putts": [퍼트 수가 따로 적혀 있으면 홀별 숫자, 없으면 빈 배열]}]}
+- OUT, IN, 전반, 후반, 합계, TOTAL 같은 합계 칸은 빼고 홀 칸만 넣으세요.
+- 앱 화면처럼 파 대비(+1, 0, -1, -, ●)로 적혀 있으면 숫자를 그대로 넣고 "relative"를 true로 하세요. 파(0)를 "-"나 빈 동그라미로 적었다면 0으로 넣으세요.
+- 이름이 없으면 위에서부터 "1번 사람", "2번 사람"으로 하세요.
+- 확실하지 않은 숫자는 null로 두세요. 지어내지 마세요.
+설명이나 마크다운 없이 JSON만 답하세요.`;
+async function readCardClaude(b64){
+  await loadSdk();
+  const client = new Anthropic({ apiKey:S.set.key, dangerouslyAllowBrowser:true });
+  const res = await client.beta.messages.create({
+    model:"claude-opus-5-5", max_tokens:16000, output_config:{ effort:"low" },
+    betas:["server-side-fallback-2026-07-01"], fallbacks:"default",
+    messages:[{ role:"user", content:[
+      { type:"image", source:{ type:"base64", media_type:"image/jpeg", data:b64 } },
+      { type:"text", text:CARD_PROMPT } ] }]
+  });
+  if(res.stop_reason==="refusal") throw Object.assign(new Error("refusal"), { refusal:true });
+  const text = res.content.filter(b=>b.type==="text").map(b=>b.text).join("");
+  const m = text.match(/\{[\s\S]*\}/); if(!m) throw new Error("no json");
+  return JSON.parse(m[0]);
+}
+let photoData = null;
+$("photoIn").onchange = async e=>{
+  const f = e.target.files[0]; e.target.value = ""; if(!f) return;
+  const out = $("photoOut");
+  if(!S.set.key){ out.textContent = "설정 탭의 'Claude 연결'에 Anthropic 키를 넣어야 사진을 읽을 수 있어요."; return; }
+  out.textContent = "사진을 읽는 중이에요… (10~30초)";
+  try{
+    const b64 = await shrinkImage(f);
+    const r = await readCardClaude(b64);
+    photoPrepare(r);
+  }catch(err){
+    const st = err && err.status;
+    out.textContent = err && err.refusal ? "이 사진은 읽을 수 없어요. 스코어카드 사진인지 확인해 주세요."
+      : st===401 ? "키가 맞지 않아요. 설정에서 다시 넣어 주세요."
+      : st===429 ? "요청이 많아요. 잠시 뒤에 다시 해 주세요."
+      : (err instanceof SyntaxError || (err && err.message==="no json")) ? "숫자를 표로 바꾸지 못했어요. 더 밝고 반듯하게 다시 찍어 주세요."
+      : "Claude에 연결하지 못했어요. 전파를 확인하고 다시 해 주세요.";
+  }
+};
+function photoPrepare(r){
+  const n = S.course.holes.length; const pars = S.course.holes.map(h=>h.par);
+  const toNum = v => (v===null || v===undefined || v==="") ? null : (Number.isFinite(Number(v)) ? Number(v) : null);
+  const players = (Array.isArray(r && r.players) ? r.players : []).slice(0, 6).map((p,k)=>{
+    const sc = Array.from({length:n}, (_,i)=>{ let v = toNum((p.scores||[])[i]); if(v!=null && r.relative) v = pars[i] + v; return v!=null && v>=1 && v<=15 ? Math.round(v) : null; });
+    const pu = Array.from({length:n}, (_,i)=>{ const v = toNum((p.putts||[])[i]); return v!=null && v>=0 && v<=6 ? Math.round(v) : null; });
+    return { name: String(p.name || `${k+1}번 사람`).slice(0, 12), s:sc, pu };
+  }).filter(p=>p.s.some(v=>v!=null));
+  if(!players.length){ $("photoOut").textContent = "사진에서 타수를 찾지 못했어요. 스코어 칸이 잘 보이게 다시 찍어 주세요."; return; }
+  // 누구 기록인지 처음 짝 맞추기: 이름이 같은 동반자 → 그 동반자, 처음 남는 사람 → 나, 나머지 → 새 동반자
+  const used = new Set(); let meSet = false;
+  for(const p of players){
+    const mi = S.round.mates.findIndex((m,i)=>!used.has("m"+i) && m.name.trim()===p.name.trim());
+    if(mi>=0){ p.to = "m"+mi; used.add(p.to); }
+    else if(!meSet && /^(나|본인|me)$/i.test(p.name.trim())){ p.to = "me"; meSet = true; }
+  }
+  let room = 3 - S.round.mates.length;
+  for(const p of players){ if(p.to) continue; if(!meSet){ p.to = "me"; meSet = true; } else if(room>0){ p.to = "new"; room--; } else p.to = "skip"; }
+  photoData = { players };
+  photoRender();
+}
+function photoRender(){
+  const out = $("photoOut"); out.innerHTML = ""; if(!photoData) return;
+  const n = S.course.holes.length;
+  const head = document.createElement("div"); head.className = "note"; head.style.marginBottom = "6px";
+  head.textContent = "사진에서 읽은 타수예요. 틀린 칸은 눌러서 고치고, 줄마다 누구 기록인지 골라 주세요. 빨간 칸은 지금 앱에 적힌 내 타수와 달라요.";
+  out.appendChild(head);
+  const wrap = document.createElement("div"); wrap.className = "tablewrap";
+  const t = document.createElement("table"); t.className = "ptab";
+  const tr0 = document.createElement("tr"); const th0 = document.createElement("th"); th0.textContent = "누구"; tr0.appendChild(th0);
+  for(let i=0;i<n;i++){ const th = document.createElement("th"); th.textContent = holeLabel(S.course.holes[i]).replace("번홀",""); tr0.appendChild(th); }
+  const thT = document.createElement("th"); thT.textContent = "합계"; tr0.appendChild(thT); t.appendChild(tr0);
+  const opts = [["me","나"]].concat(S.round.mates.map((m,i)=>["m"+i, m.name])).concat([["new","새 동반자"],["skip","넣지 않기"]]);
+  photoData.players.forEach((p,k)=>{
+    const tr = document.createElement("tr");
+    const td0 = document.createElement("td"); const sel = document.createElement("select"); sel.id = `pTo${k}`; sel.setAttribute("aria-label", `${p.name} 기록을 누구에게 넣을지`);
+    for(const [v,l] of opts){ const o = document.createElement("option"); o.value = v; o.textContent = l; if(v===p.to) o.selected = true; sel.appendChild(o); }
+    sel.onchange = ()=>{ p.to = sel.value; photoRender(); };
+    const nm = document.createElement("div"); nm.className = "note"; nm.textContent = `사진: ${p.name}`;
+    td0.append(sel, nm); tr.appendChild(td0);
+    let tot = 0;
+    for(let i=0;i<n;i++){
+      const td = document.createElement("td"); const inp = document.createElement("input"); inp.type = "number"; inp.inputMode = "numeric"; inp.min = 1; inp.max = 15;
+      inp.id = `pS${k}_${i}`; inp.value = p.s[i]==null ? "" : p.s[i]; inp.setAttribute("aria-label", `${p.name} ${i+1}번홀`);
+      const cur = p.to==="me" ? S.round.holes[i].strokes : (p.to||"").startsWith("m") ? (S.round.mates[Number(p.to.slice(1))]||{s:[]}).s[i] : 0;
+      if(p.s[i]!=null && cur && cur!==p.s[i]){ td.className = "diff"; td.title = `지금 앱: ${cur}타`; }
+      inp.onchange = ()=>{ const v = Number(inp.value); p.s[i] = inp.value==="" ? null : (v>=1 && v<=15 ? Math.round(v) : p.s[i]); photoRender(); };
+      td.appendChild(inp); tr.appendChild(td); tot += p.s[i]||0;
+    }
+    const tdT = document.createElement("td"); tdT.textContent = tot || ""; tdT.style.fontWeight = "700"; tr.appendChild(tdT);
+    t.appendChild(tr);
+  });
+  wrap.appendChild(t); out.appendChild(wrap);
+  // 내 기록과 다른 홀 요약
+  const mine = photoData.players.find(p=>p.to==="me"); const diffs = [];
+  if(mine) mine.s.forEach((v,i)=>{ const c = S.round.holes[i].strokes; if(v!=null && c && c!==v) diffs.push(`${holeLabel(S.course.holes[i])}(사진 ${v} · 앱 ${c})`); });
+  const dn = document.createElement("div"); dn.className = "note"; dn.id = "photoDiff"; dn.style.marginTop = "6px";
+  dn.textContent = !mine ? "'나'로 고른 줄이 없어요. 내 타수는 바뀌지 않아요." : diffs.length ? `내 기록과 다른 홀 ${diffs.length}개: ${diffs.join(", ")}` : "내 기록과 다른 홀이 없어요.";
+  out.appendChild(dn);
+  const dupe = photoData.players.filter(p=>p.to==="me").length > 1 || new Set(photoData.players.filter(p=>p.to.startsWith("m")).map(p=>p.to)).size !== photoData.players.filter(p=>p.to.startsWith("m")).length;
+  const newCnt = photoData.players.filter(p=>p.to==="new").length;
+  const row = document.createElement("div"); row.className = "row"; row.style.marginTop = "8px";
+  const ok = document.createElement("button"); ok.className = "btn primary sm"; ok.id = "photoSave"; ok.textContent = "확인한 대로 저장";
+  const no = document.createElement("button"); no.className = "btn sm"; no.textContent = "취소";
+  if(dupe || S.round.mates.length + newCnt > 3){ ok.disabled = true; dn.textContent += dupe ? " · 같은 사람을 두 줄에 골랐어요." : " · 동반자는 3명까지예요."; }
+  ok.onclick = photoSave; no.onclick = ()=>{ photoData = null; $("photoOut").innerHTML = ""; };
+  row.append(ok, no); out.appendChild(row);
+}
+function photoSave(){
+  if(!photoData) return; const n = S.course.holes.length; let cnt = 0;
+  doWithUndo("사진 스코어 저장", ()=>{
+    for(const p of photoData.players){
+      if(p.to==="skip") continue;
+      if(p.to==="me"){
+        p.s.forEach((v,i)=>{ if(v==null) return; const rh = S.round.holes[i], h = S.course.holes[i]; rh.strokes = v; if(p.pu[i]!=null) rh.putts = Math.min(p.pu[i], v); rh.gir = v - rh.putts <= h.par - 2 && rh.putts>0; rh.ok = true; rh.unconf = false; cnt++; });
+      } else {
+        let m = p.to==="new" ? null : S.round.mates[Number(p.to.slice(1))];
+        if(!m){ m = { name:p.name, s:Array(n).fill(0) }; S.round.mates.push(m); }
+        p.s.forEach((v,i)=>{ if(v!=null){ m.s[i] = v; cnt++; } });
+      }
+    }
+  });
+  photoData = null; $("photoOut").innerHTML = ""; renderScore();
+  $("photoOut").textContent = `${cnt}칸을 저장했어요. 잘못 넣었으면 아래 알림의 "되돌리기"를 누르세요.`;
+}
 $("askInput").onkeydown = e=>{ if(e.key==="Enter") ask(e.target.value); };
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if(!SR) $("btnMic").hidden = true;
@@ -1685,7 +1914,7 @@ function setTab(t){
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>setTab(b.dataset.t));
 function goHole(i){
   const before = S.cur;
-  S.cur = Math.max(0, Math.min(S.course.holes.length-1, i)); target = null; $("shotInfo").textContent=""; save();
+  S.cur = Math.max(0, Math.min(S.course.holes.length-1, i)); target = null; $("shotInfo").textContent=""; scHide(); save();
   briefMode = "hole"; update(); fitHole(); ensureElev();
   ensureHoleElevs([hole()]).then(()=>{ if(S.set.brief && S.cur===before+1 && !hoState){ const a = wxAlerts(); speak(holeBrief(hole()) + (a[0] ? " " + a[0] + "." : "")); } });
 }
@@ -1718,6 +1947,16 @@ document.addEventListener("visibilitychange", keepAwake);
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 if("speechSynthesis" in window) speechSynthesis.getVoices();
 syncSettings(); aiNote(); renderUndo(); setTab("play"); fitHole(); startGps(); loadWeather(); loadCatalog(); keepAwake();
+if(S.set.swing) swingSet(true).then(ok=>{ if(!ok){ /* 아이폰은 라운드 모드를 누를 때 다시 허락받음 */ } });
+/* 홈 화면 아이콘 길게 누르기 바로가기 (안드로이드): ?do=shot / voice / round */
+(function(){
+  const d = new URLSearchParams(location.search).get("do"); if(!d) return;
+  history.replaceState(null, "", location.pathname);
+  rmOpen();
+  if(d==="shot"){ pendingShot = true; toast("위치를 찾으면 바로 샷 +1 기록할게요");
+    setTimeout(()=>{ if(pendingShot){ pendingShot = false; toast("위치를 못 찾아서 샷 기록을 못 했어요"); } }, 30000); }
+  else if(d==="voice") setTimeout(()=>$("rmMic").onclick(), 500);
+})();
 setInterval(loadWeather, 10*60*1000);
 </script>
 </body>

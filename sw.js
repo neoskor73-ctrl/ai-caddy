@@ -17,6 +17,6 @@ self.addEventListener("fetch", e => {
     return;                                          // 날씨·AI는 항상 새로
   } else {                                           // 앱 화면: 새 버전 먼저, 안 되면 저장본
     e.respondWith(fetch(e.request).then(r => { const cp = r.clone(); caches.open(APP).then(c => c.put(e.request, cp)); return r; })
-      .catch(() => caches.match(e.request)));
+      .catch(() => caches.match(e.request, { ignoreSearch: true })));
   }
 });
