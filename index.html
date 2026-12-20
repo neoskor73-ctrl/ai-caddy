@@ -138,8 +138,37 @@ nav.tabs{display:grid;grid-template-columns:repeat(5,1fr);background:var(--surfa
 nav.tabs button{border:0;background:transparent;padding:9px 2px 8px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px}
 nav.tabs button svg{width:22px;height:22px}
 nav.tabs button.on{color:var(--accent);font-weight:700}
-.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#13201A;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;z-index:2000;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.35);display:flex;align-items:center;gap:12px}
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#13201A;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;z-index:4500;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.35);display:flex;align-items:center;gap:12px}
 .toast button{border:0;background:var(--flag);color:#13201A;font-weight:700;border-radius:8px;padding:6px 10px;white-space:nowrap}
+body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
+/* 라운드 모드: 검은 바탕 + 큰 숫자(주머니에서 꺼내 바로 보기) */
+#rm{position:fixed;inset:0;z-index:3000;background:#000;color:#F2F5F3;display:flex;flex-direction:column;gap:10px;overflow:auto;
+  padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.rm-top{display:flex;align-items:baseline;gap:10px}
+.rm-top b{font-family:var(--num);font-size:34px}
+.rm-top .sp{flex:1}
+.rm-top button{border:1px solid #444;background:transparent;color:#ccc;border-radius:10px;padding:8px 12px;align-self:center}
+.rm-lbl{color:#9FB0A4;font-size:15px;margin-top:4px}
+.rm-big{font-family:var(--num);font-weight:700;font-size:min(40vw,200px);line-height:.85;font-variant-numeric:tabular-nums;color:#fff}
+.rm-fb{color:#9FB0A4;font-size:16px;font-variant-numeric:tabular-nums}
+.rm-plays{font-size:19px}
+.rm-plays b{font-family:var(--num);font-size:40px;color:#F2C230}
+.rm-wind{display:flex;align-items:center;gap:10px;font-size:17px;line-height:1.4}
+.rm-wind svg{width:40px;height:40px;flex:none;transition:transform .4s}
+.rm-alert{background:#3A2A05;color:#FFD66B;border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.5}
+.rm-btns{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rm-btns button{border:0;border-radius:16px;padding:18px 8px;font-size:18px;font-weight:700;background:#1E2A22;color:#fff}
+.rm-btns .wide{background:#1F6B3A;grid-column:span 2;font-size:22px}
+.rm-awake{font-size:12px;color:#6F8075;text-align:center}
+#rmCover{position:fixed;inset:0;z-index:3500;background:rgba(0,0,0,.2);display:flex;align-items:flex-end;justify-content:center;padding-bottom:calc(30px + env(safe-area-inset-bottom,0px));touch-action:none;user-select:none;-webkit-user-select:none}
+#rmCover span{background:rgba(30,42,34,.92);color:#ddd;padding:12px 18px;border-radius:999px;font-size:15px;transition:transform .9s,background .9s}
+#rmCover.hold span{background:#1F6B3A;transform:scale(1.15)}
+/* 홀 끝 확인 창 */
+#ho{position:fixed;inset:0;z-index:4000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
+.ho-card{background:var(--surface);color:var(--fg);width:100%;border-radius:20px 20px 0 0;display:flex;flex-direction:column;gap:12px;
+  padding:18px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.ho-card h2{margin:0;font-size:20px}
+.ho-name{font-family:var(--num);font-size:28px;font-weight:700;color:var(--accent);line-height:1}
 .leaflet-container{font-family:var(--body)}
 .mk{border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .mk-me{background:#2F80ED;width:18px;height:18px}
@@ -183,6 +212,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
         <div class="say" id="detectTxt"></div>
         <div class="row" style="margin-top:8px"><button class="btn primary sm" id="btnDetectYes">이 골프장으로 바꾸기</button><button class="btn sm" id="btnDetectNo">아니요</button></div>
       </div>
+      <button class="btn primary" id="btnRoundMode" style="flex:none">라운드 모드 시작 (화면 켜 두기 · 큰 글씨 · 바람 안내)</button>
       <div class="card">
         <div class="yard">
           <div>
@@ -246,7 +276,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 
       <div class="row">
         <button class="btn primary" id="btnShot">여기서 샷 기록</button>
-        <button class="btn" id="btnHoled">홀 아웃</button>
+        <button class="btn" id="btnHoled">홀 끝 (타수 확인)</button>
       </div>
       <div class="note" id="shotInfo"></div>
 
@@ -269,10 +299,15 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 
     <!-- 스코어 -->
     <section class="stack" id="p-score" hidden>
+      <div class="card alert" id="unconfCard" hidden>
+        <h3>확인 안 한 홀</h3>
+        <div class="note" style="margin-bottom:6px">그린을 떠날 때 짐작해 둔 타수예요. 눌러서 맞는지 확인해 주세요.</div>
+        <div class="row" id="unconfList" style="gap:6px"></div>
+      </div>
       <div class="card">
         <div class="headrow"><h2 id="scoreTitle">1번홀 스코어</h2><button class="btn sm danger" id="btnResetTop">스코어 리셋</button></div>
         <div class="score-edit">
-          <div><div class="label">내 타수</div><div class="counter"><button data-c="strokes" data-d="-1">−</button><b id="cStrokes">0</b><button data-c="strokes" data-d="1">+</button></div></div>
+          <div><div class="label">내 타수</div><div class="counter"><button data-c="strokes" data-d="-1" aria-label="타수 빼기">−</button><b id="cStrokes">0</b><button data-c="strokes" data-d="1" aria-label="타수 더하기">+</button></div></div>
           <div><div class="label">퍼트</div><div class="counter"><button data-c="putts" data-d="-1">−</button><b id="cPutts">0</b><button data-c="putts" data-d="1">+</button></div></div>
         </div>
         <div class="row" style="margin-top:10px">
@@ -389,6 +424,8 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sDetect"> 골프장에 도착하면 자동으로 알아보기</label>
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sBrief"> 다음 홀로 넘어가면 홀 브리핑 읽어 주기</label>
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sAGreen"> 그린 후보 위에 서면 이 홀 그린으로 자동 저장</label>
+        <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sHoAsk"> 그린을 떠나면 "이번 홀 몇 타?" 물어보기</label>
+        <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sTLearn"> 티 위치가 없는 홀은 첫 샷 자리를 티로 기억하기</label>
         <div class="field"><label for="sRate">말 빠르기</label><input id="sRate" type="range" min="0.7" max="1.4" step="0.1"></div>
       </div>
       <div class="card stack">
@@ -414,6 +451,44 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   </nav>
 </div>
 
+<!-- 라운드 모드 -->
+<div id="rm" hidden>
+  <div class="rm-top"><b id="rmHole">1번홀</b><span id="rmPar">파4</span><span class="sp"></span><span id="rmScore"></span><button id="rmClose">나가기</button></div>
+  <div class="rm-lbl" id="rmLbl">그린 중앙까지</div>
+  <div class="rm-big" id="rmDist">---</div>
+  <div class="rm-fb" id="rmFB"></div>
+  <div class="rm-plays">실제로 칠 거리 <b id="rmPlays">--</b>m · <b id="rmClub" style="font-family:var(--body);font-size:24px">-</b></div>
+  <div class="rm-wind"><svg viewBox="0 0 24 24" id="rmArrow" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="#7FD3FF"/></svg><span id="rmWind"></span></div>
+  <div class="rm-alert" id="rmAlert" hidden></div>
+  <div class="rm-btns">
+    <button class="wide" id="rmShot">여기서 샷 +1</button>
+    <button id="rmMic">말로 입력</button>
+    <button id="rmSay">캐디 한마디</button>
+    <button id="rmHoleOut">홀 끝</button>
+    <button id="rmLock">화면 잠금</button>
+  </div>
+  <div class="rm-awake" id="rmAwake"></div>
+</div>
+<div id="rmCover" hidden><span>잠김 · 길게 눌러 풀기</span></div>
+
+<!-- 홀 끝 확인 창 -->
+<div id="ho" hidden role="dialog" aria-modal="true" aria-labelledby="hoTitle">
+  <div class="ho-card">
+    <h2 id="hoTitle">홀 끝났나요?</h2>
+    <div class="note" id="hoNote"></div>
+    <div class="score-edit">
+      <div><div class="label">타수 <span class="ho-name" id="hoName"></span></div><div class="counter"><button data-h="s" data-d="-1" aria-label="타수 빼기">−</button><b id="hoS">0</b><button data-h="s" data-d="1" aria-label="타수 더하기">+</button></div></div>
+      <div><div class="label">퍼트</div><div class="counter"><button data-h="p" data-d="-1" aria-label="퍼트 빼기">−</button><b id="hoP">0</b><button data-h="p" data-d="1" aria-label="퍼트 더하기">+</button></div></div>
+    </div>
+    <div class="note" id="hoHeard"></div>
+    <div class="row">
+      <button class="btn primary" id="hoOk">확인</button>
+      <button class="btn" id="hoMic">말로 입력</button>
+    </div>
+    <button class="btn sm" id="hoLater" style="align-self:center">나중에 확인</button>
+  </div>
+</div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 "use strict";
@@ -436,7 +511,7 @@ function defaults(){
   return { courses:{[c.id]:c}, courseId:c.id,
     bag: DEFAULT_BAG.map(([name,carry])=>({name,carry,log:[]})),
     round: newRound(18), cur: 0, history: [],
-    set: { voice:true, auto:false, detect:true, brief:true, agreen:true, rate:1.05, key:"", bet:1000, dbl:"0" } };
+    set: { voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, rate:1.05, key:"", bet:1000, dbl:"0" } };
 }
 let S;
 function hydrate(raw){
@@ -446,7 +521,7 @@ function hydrate(raw){
   }
   delete s.course;
   if(!s.elevV2){ for(const c of Object.values(s.courses)) for(const h of c.holes){ h.gElev = null; delete h.tElev; } s.elevV2 = true; } // 높이 계산 방식 변경
-  s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, agreen:true, rate:1.05, key:"", bet:1000, dbl:"0" }, s.set||{});
+  s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, rate:1.05, key:"", bet:1000, dbl:"0" }, s.set||{});
   s.round.pins = s.round.pins || {}; s.round.mates = s.round.mates || [];
   if(!s.courses[s.courseId]) s.courseId = Object.keys(s.courses)[0];
   Object.defineProperty(s, "course", { get(){ return this.courses[this.courseId]; }, enumerable:false, configurable:true });
@@ -604,8 +679,16 @@ async function loadWeather(){
   try{
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c[0].toFixed(4)}&longitude=${c[1].toFixed(4)}&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_direction_10m&forecast_hours=12&wind_speed_unit=ms&timezone=Asia%2FSeoul`);
     const j = await r.json(); const cu = j.current;
+    const prev = weather;
     weather = { t:cu.temperature_2m, ws:cu.wind_speed_10m, wd:cu.wind_direction_10m, gust:cu.wind_gusts_10m, rain:cu.precipitation, at:Date.now() };
     hourly = j.hourly; update(false); renderWeather(); renderBrief();
+    if(prev && rmOn){ // 라운드 중 날씨가 바뀌면 알려 주기
+      const m = [];
+      if(weather.ws - prev.ws >= 3) m.push(`바람이 세졌어요. 지금 ${weather.ws.toFixed(0)}미터예요`);
+      else if(weather.ws >= 3 && Math.abs(angDiff(weather.wd, prev.wd)) >= 60) m.push(`바람 방향이 ${windName(weather.wd)}으로 바뀌었어요`);
+      if(prev.rain < 0.2 && weather.rain >= 0.2) m.push("비가 오기 시작했어요. 공이 덜 굴러요");
+      if(m.length){ toast(m.join(" · ")); speak(m.join(". ") + "."); }
+    }
   }catch(e){}
 }
 function renderWeather(){
@@ -713,7 +796,7 @@ map.on("click",(e)=>{
   }
   else if(tool==="tee"){ const fn=()=>{ h.tee = p; }; if(h.tee) doWithUndo(`${holeLabel(h)} 티 다시 찍기`, fn); else { fn(); save(); toast(`${holeLabel(h)} 티 저장`); } }
   else if(tool==="hazard"){ h.hazards.push({ p, type:$("hazType").value }); save(); toast(`${$("hazType").value} 추가`, "되돌리기", ()=>{ h.hazards.pop(); save(); update(); }); }
-  else if(tool==="sim"){ simulated = true; setMe(p, 3); gpsStatus(3); ensureElev(); detectCourse(); autoGreen(); }
+  else if(tool==="sim"){ simulated = true; setMe(p, 3); gpsStatus(3); ensureElev(); detectCourse(); autoGreen(); holeWatch(); }
   else if(tool==="slope"){ if(h.green && dist(h.green,p) > 2){ doWithUndo(`${holeLabel(h)} 그린 경사 표시`, ()=>{ h.slopeUser = Math.round(bearing(h.green,p)); }); } tool = "measure"; renderTools(); }
   else if(tool==="pin"){ S.round.pins[S.cur] = p; save(); tool = "measure"; renderTools(); toast("오늘 핀 위치 저장"); }
   else { target = p; }
@@ -787,14 +870,17 @@ function startGps(){
     const good = fixes.filter(f=>f[2] <= Math.max(25, accuracy*1.5));
     const w = good.reduce((s,f)=>s+1/f[2],0);
     setMe([good.reduce((s,f)=>s+f[0]/f[2],0)/w, good.reduce((s,f)=>s+f[1]/f[2],0)/w], accuracy); gpsStatus(accuracy);
-    detectCourse(); autoGreen(); autoAdvance(); ensureElev(); update();
+    detectCourse(); autoGreen(); holeWatch(); autoAdvance(); ensureElev(); update();
   },(err)=>{ gpsStatus(null); if(err.code===1) toast("위치 권한을 허용해 주세요 (브라우저 설정 → 위치)"); },
   { enableHighAccuracy:true, maximumAge:2000, timeout:20000 });
 }
 function autoAdvance(){
   if(!S.set.auto || !me) return;
   const nx = S.course.holes[S.cur+1]; const h = hole();
-  if(nx && nx.tee && dist(me, nx.tee) < 35 && (!h.green || dist(me,h.green) > 60)){ goHole(S.cur+1); toast(`${holeLabel(nx)}로 넘어왔어요`); }
+  if(nx && nx.tee && dist(me, nx.tee) < 35 && (!h.green || dist(me,h.green) > 60)){
+    const i = S.cur, rh = roundHole(); goHole(i+1); toast(`${holeLabel(nx)}로 넘어왔어요`);
+    if(S.set.hoask && !rh.ok && !rh.unconf && $("ho").hidden) hoOpen(i, true, false); // 앞 홀 타수를 아직 안 물었으면 묻기
+  }
 }
 
 /* ================= 화면 갱신 ================= */
@@ -855,7 +941,7 @@ function update(redraw=true){
   const shots = S.round.shots.filter(s=>s.hole===S.cur);
   if(!document.getElementById("shotClubSel")) $("shotInfo").textContent = shots.length ? `이 홀 샷 기록 ${shots.length}개 · 마지막: ${shots[shots.length-1].club}` + (shots[shots.length-1].dist?` ${shots[shots.length-1].dist}m`:"") : "샷하기 전 공 옆에서 누르면, 다음 기록 때 비거리가 자동으로 재져요.";
   const si = slopeInfo(h); $("slopeTxt").textContent = si ? si.text.replace(/^그린이 /,"") : h.green ? "주변 산세를 확인하는 중…" : "그린 위치를 정하면 알려 드려요";
-  renderScore(); renderBrief();
+  renderScore(); renderBrief(); rmRender();
   if(redraw) draw();
 }
 function sideOf(p, from, green){ const a = angDiff(bearing(from,p), bearing(from,green)); return a>8 ? "오른쪽 " : a<-8 ? "왼쪽 " : "정면 "; }
@@ -1125,11 +1211,15 @@ $("btnShot").onclick = ()=>{
     if(c && d >= 20 && d <= 330){ c.log.push(d); if(c.log.length>30) c.log.shift(); }
     msg = `지난 샷 ${prev.club} ${d}m 기록 · `;
   }
+  // 티 위치 자동 학습: 티가 없는 홀에서 첫 샷을 기록한 자리를 티로 기억(다음 라운드부터 홀 자동 넘기기에 씀)
+  const h = hole(); let learned = false;
+  if(S.set.tlearn && !h.tee && !shots.some(s=>s.hole===S.cur) && (!h.green || (dist(me,h.green) > 80 && dist(me,h.green) < 700))){ h.tee = me.slice(); learned = true; msg += "티 위치 기억 · "; }
   const clubName = lastClub ? lastClub.club.name : (bagSorted()[0]||{name:"드라이버"}).name;
   shots.push({ hole:S.cur, p:me.slice(), club:clubName, at:Date.now() });
   roundHole().strokes++;
   save(); update();
   toast(msg + `${roundHole().strokes}타째`, "취소", ()=>{ // 잘못 누른 샷 취소
+    if(learned) delete h.tee;
     shots.pop(); roundHole().strokes = Math.max(0, roundHole().strokes-1);
     if(prev){ const c = S.bag.find(b=>b.name===prev.club); if(c && c.log[c.log.length-1]===prev.dist) c.log.pop(); delete prev.dist; }
     save(); $("shotInfo").textContent=""; update(); toast("샷 기록을 취소했어요");
@@ -1147,13 +1237,172 @@ $("btnHoled").onclick = ()=>{
   const shots = S.round.shots; const prev = [...shots].reverse().find(s=>s.hole===S.cur && !s.dist);
   if(prev && hole().green){ prev.dist = Math.round(dist(prev.p, hole().green)); }
   save(); $("shotInfo").textContent = "";
-  if(!roundHole().strokes){ setTab("score"); toast("타수를 입력해 주세요"); return; }
-  if(S.cur < S.course.holes.length-1){ goHole(S.cur+1); toast(`${holeLabel(hole())}로 이동`); } else { setTab("score"); toast("라운드 끝! 수고하셨어요"); }
+  hoOpen(S.cur, false, true);
 };
 
+/* ================= 홀 끝 확인 창 (그린을 떠나면 자동으로) ================= */
+const SCORE_NAME = {"-3":"알바트로스","-2":"이글","-1":"버디","0":"파","1":"보기","2":"더블 보기","3":"트리플 보기"};
+const scoreName = (d)=> SCORE_NAME[d] || (d>0 ? `${d}오버` : `${-d}언더`);
+let hoState = null, hoT = null;
+function hoEstimate(i){
+  const rh = S.round.holes[i], par = S.course.holes[i].par;
+  if(rh.ok || rh.unconf) return { s:rh.strokes, p:rh.putts, why:"저장해 둔 값이에요. 맞는지 확인해 주세요." };
+  const sh = S.round.shots.filter(s=>s.hole===i); const putt = sh.filter(s=>s.club==="퍼터").length;
+  if(rh.putts > 0 && rh.strokes) return { s:rh.strokes, p:rh.putts, why:"스코어 탭에 적은 값이에요." };
+  if(!rh.strokes) return { s:par, p:2, why:`샷 기록이 없어서 파(${par}타)·퍼트 2로 채웠어요. 다르면 −/+ 로 고쳐 주세요.` };
+  if(putt) return { s:rh.strokes, p:putt, why:`샷 기록 ${rh.strokes}번(퍼트 ${putt}번 포함)으로 채웠어요.` };
+  return { s:rh.strokes + 2, p:2, why:`샷 기록 ${rh.strokes}번 + 퍼트 2(보통)로 채웠어요. 다르면 −/+ 로 고쳐 주세요.` };
+}
+function hoOpen(i, auto, advance){
+  const h = S.course.holes[i], e = hoEstimate(i);
+  hoState = { i, s:e.s, p:e.p, auto, advance: advance || auto };
+  $("hoTitle").textContent = `${holeLabel(h)} (파${h.par}) ${auto ? "끝났나요?" : "타수 확인"}`;
+  $("hoNote").textContent = e.why; $("hoHeard").textContent = ""; hoRender(); $("ho").hidden = false;
+  clearTimeout(hoT);
+  if(auto){
+    speak(`${holeLabel(h)} ${e.s}타, 퍼트 ${e.p}개로 할까요? 맞으면 확인을 눌러 주세요.`);
+    hoT = setTimeout(()=>hoSave(false), 60000); // 1분 동안 안 누르면 '미확인'으로 임시 저장
+  }
+}
+function hoRender(){
+  const par = S.course.holes[hoState.i].par;
+  hoState.p = Math.min(hoState.p, hoState.s);
+  $("hoS").textContent = hoState.s; $("hoP").textContent = hoState.p; $("hoName").textContent = hoState.s ? scoreName(hoState.s - par) : "";
+}
+function hoSave(ok, viaVoice){
+  clearTimeout(hoT); if(!hoState) return;
+  const { i, s, p, advance } = hoState; const h = S.course.holes[i], rh = S.round.holes[i];
+  if(viaVoice) checkpoint(`${holeLabel(h)} 말로 입력한 스코어`);
+  rh.strokes = s; rh.putts = p; if(s) rh.gir = s - p <= h.par - 2; rh.ok = ok; rh.unconf = !ok;
+  save(); $("ho").hidden = true; hoState = null;
+  const msg = `${holeLabel(h)} ${scoreName(s-h.par)} ${s}타` + (ok ? " 저장" : " (미확인으로 임시 저장)");
+  if(viaVoice) toast(msg, "되돌리기", undo); else toast(msg);
+  if(ok) speak(`${holeLabel(h)} ${scoreName(s-h.par)}, ${s}타 저장했어요.`);
+  if(advance && i===S.cur){
+    if(S.cur < S.course.holes.length-1) goHole(S.cur+1);
+    else { setTab("score"); speak("라운드 끝! 수고하셨어요."); }
+  }
+  update();
+}
+document.querySelectorAll(".counter button[data-h]").forEach(b=>b.onclick=()=>{
+  if(!hoState) return; clearTimeout(hoT); const k = b.dataset.h;
+  hoState[k] = Math.max(k==="s"?1:0, hoState[k] + Number(b.dataset.d)); hoRender();
+});
+$("hoOk").onclick = ()=>hoSave(true);
+$("hoLater").onclick = ()=>hoSave(false);
+$("hoMic").onclick = ()=>{ if(!hoState) return; clearTimeout(hoT); listen(alts=>{
+  if(!hoState) return; const par = S.course.holes[hoState.i].par;
+  for(const t of alts){ const r = parseScore(t, par);
+    if(r.s!=null || r.p!=null){ if(r.s!=null) hoState.s = r.s; if(r.p!=null) hoState.p = r.p; if(r.s==null && r.p!=null && hoState.s < r.p+1) hoState.s = r.p+1; hoRender(); hoSave(true, true); return; } }
+  $("hoHeard").textContent = `"${alts[0]||""}" — 타수를 못 알아들었어요. 예: "보기", "다섯 타 퍼트 둘"`;
+}); };
+
+/* 그린에 들어갔다가(머묾) 떠나면 홀 끝으로 보고 묻기. 들어갈 때보다 나올 때 반경을 크게 잡아 흔들림 방지 */
+const hw = { hole:-1, in:false, hits:0 };
+function holeWatch(){
+  const h = hole(); if(!me || !h.green || meAcc==null || meAcc > 25) return;
+  if(hw.hole !== S.cur){ hw.hole = S.cur; hw.in = false; hw.hits = 0; }
+  const r = (h.depth||28)/2, d = dist(me, h.green);
+  if(!hw.in){ if(d < r + 6){ hw.hits++; if(hw.hits >= (simulated?1:2)) hw.in = true; } else hw.hits = 0; return; }
+  if(d > r + 35){
+    hw.in = false; hw.hits = 0; const rh = roundHole();
+    if(S.set.hoask && !rh.ok && !rh.unconf && $("ho").hidden) hoOpen(S.cur, true);
+  }
+}
+
+/* 말로 입력: "보기", "파", "다섯 타 퍼트 둘", "버디 원 퍼트" */
+const KNUM = {"한":1,"하나":1,"두":2,"둘":2,"세":3,"셋":3,"석":3,"네":4,"넷":4,"다섯":5,"여섯":6,"일곱":7,"여덟":8,"아홉":9,"열":10,
+  "일":1,"이":2,"삼":3,"사":4,"오":5,"육":6,"칠":7,"팔":8,"구":9,"십":10,"원":1,"투":2,"쓰리":3,"포":4,"영":0,"노":0};
+function parseScore(text, par){
+  const t = " " + String(text).replace(/\s+/g," ").trim() + " ";
+  const num = (w)=> /^\d+$/.test(w) ? Number(w) : KNUM[w];
+  const N = "(\\d+|하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열|한|두|세|석|네|일|이|삼|사|오|육|칠|팔|구|십|원|투|쓰리|포|영|노)";
+  let s = null, p = null, m;
+  if((m = t.match(new RegExp(N+"\\s*퍼트"))) || (m = t.match(new RegExp("퍼트\\s*"+N)))) p = num(m[1]);
+  if((m = t.match(new RegExp(N+"\\s*타")))) s = num(m[1]);
+  if(s==null){
+    for(const [w,d] of [["홀인원",null],["알바트로스",-3],["이글",-2],["버디",-1],["트리플",3],["양파",par],["더블 ?파",par],["더블",2],["보기",1],["파",0]]){
+      if(new RegExp(w).test(t)){ s = w==="홀인원" ? 1 : par + d; break; }
+    }
+  }
+  if(s==null && p==null && (m = t.match(/^\s*(\d+)\s*$/))) s = Number(m[1]);
+  if(s!=null && (s<1 || s>15)) s = null;
+  if(p!=null && (p<0 || p>6)) p = null;
+  return { s, p };
+}
+function listen(onText){
+  if(!SR){ toast("이 브라우저에서는 말로 입력이 안 돼요 (카카오톡 안에서 열었다면 Safari·Chrome으로 열어 주세요)"); return; }
+  const r = new SR(); r.lang = "ko-KR"; r.interimResults = false; r.maxAlternatives = 3;
+  r.onresult = e=>onText([...e.results[0]].map(a=>a.transcript));
+  r.onerror = ()=>toast("음성을 못 알아들었어요. 다시 눌러 주세요");
+  try{ r.start(); toast("듣고 있어요… 예: \"보기\", \"다섯 타 퍼트 둘\""); }catch(e){}
+}
+
+/* ================= 라운드 모드 ================= */
+let rmOn = false;
+function rmOpen(){ rmOn = true; $("rm").hidden = false; keepAwake(); rmRender(); if(!weather) loadWeather(); }
+function rmClose(){ rmOn = false; $("rm").hidden = true; $("rmCover").hidden = true; }
+function windLine(pl){
+  if(!weather) return "바람 정보를 받는 중이에요";
+  let s;
+  if(weather.ws < 1) s = "바람 거의 없음";
+  else if(pl){
+    const parts = [];
+    if(Math.abs(pl.head) >= 0.8) parts.push(`${pl.head>0?"맞바람":"뒷바람"} ${Math.abs(pl.head).toFixed(1)}`);
+    if(Math.abs(pl.cross) >= 0.8) parts.push(`${pl.cross>0?"오른쪽":"왼쪽"}에서 옆바람 ${Math.abs(pl.cross).toFixed(1)}`);
+    s = (parts.join(" · ") || `${windName(weather.wd)} ${weather.ws.toFixed(1)}`) + "m/s";
+    if(pl.drift >= 3) s += ` → ${pl.cross>0?"오른쪽":"왼쪽"}으로 ${Math.round(pl.drift)}m 보고 치기`;
+  } else s = `${windName(weather.wd)} ${weather.ws.toFixed(1)}m/s`;
+  if(weather.gust - weather.ws >= 4) s += ` · 돌풍 ${weather.gust.toFixed(0)}m/s`;
+  return s + ` · ${Math.round(weather.t)}°`;
+}
+/* 날씨 주의: 곧 올 비, 세지는 바람, 돌풍, 추위·더위 */
+function wxAlerts(){
+  const out = []; if(!weather) return out;
+  if(weather.rain >= 0.2) out.push("지금 비가 와요. 공이 덜 굴러요, 그립을 자주 닦으세요");
+  else if(hourly){ const p = Math.max(0, ...hourly.precipitation_probability.slice(0,3).map(x=>x||0)); if(p >= 50) out.push(`2시간 안에 비 올 확률 ${p}%예요. 우비를 챙기세요`); }
+  if(hourly){ const w = Math.max(...hourly.wind_speed_10m.slice(0,3)); if(w - weather.ws >= 3) out.push(`바람이 점점 세져요 (최대 ${w.toFixed(0)}m/s)`); }
+  if(weather.gust >= 9) out.push(`돌풍이 ${weather.gust.toFixed(0)}m/s예요. 탄도를 낮게, 한 클럽 길게`);
+  if(weather.t <= 5) out.push("추워서 공이 덜 날아가요. 한 클럽 길게");
+  else if(weather.t >= 31) out.push("더워요. 물을 자주 드세요");
+  return out;
+}
+function rmRender(){
+  if(!rmOn) return;
+  const h = hole(), rh = roundHole(), g = greenPts(h), pl = lastPlays, pick = lastClub;
+  $("rmHole").textContent = holeLabel(h); $("rmPar").textContent = `파${h.par}`;
+  $("rmScore").textContent = `이번 홀 ${rh.strokes||0}타`;
+  $("rmLbl").textContent = !h.green ? "이 홀 그린 위치가 아직 없어요" : !me ? "GPS를 찾는 중이에요" : g.pin ? "오늘 핀까지" : "그린 중앙까지";
+  $("rmDist").textContent = pl ? Math.round(pl.d) : "";
+  $("rmFB").textContent = g && me && g.f ? `앞 ${Math.round(dist(me,g.f))} · 뒤 ${Math.round(dist(me,g.b))}` : "";
+  $("rmPlays").textContent = pl ? Math.round(pl.plays) : "--";
+  $("rmClub").textContent = pick ? pick.club.name : "-";
+  $("rmWind").textContent = windLine(pl);
+  const aim = g ? (g.pin||g.c) : null;
+  $("rmArrow").style.transform = weather ? `rotate(${((weather.wd+180) - (me&&aim ? bearing(me,aim) : 0) + 360)%360}deg)` : "";
+  const al = wxAlerts(); $("rmAlert").hidden = !al.length; $("rmAlert").textContent = al.join(" · ");
+  $("rmAwake").textContent = wakeOn ? "화면 켜 두는 중 · 위쪽 화살표 = 치는 방향 기준 바람" : "화면 켜 두기를 못 했어요 (절전 모드면 꺼질 수 있어요)";
+}
+$("btnRoundMode").onclick = rmOpen;
+$("rmClose").onclick = rmClose;
+$("rmShot").onclick = ()=>$("btnShot").onclick();
+$("rmHoleOut").onclick = ()=>$("btnHoled").onclick();
+$("rmSay").onclick = ()=>{ const a = wxAlerts(); speak(adviceText() + (a[0] ? " " + a[0] + "." : "")); };
+$("rmMic").onclick = ()=>listen(alts=>{
+  const par = hole().par;
+  for(const t of alts){ const r = parseScore(t, par);
+    if(r.s!=null && (t.trim().length <= 12 || /타|퍼트/.test(t))){ hoOpen(S.cur, false, true); hoState.s = r.s; if(r.p!=null) hoState.p = r.p; hoRender(); hoSave(true, true); return; } }
+  ask(alts[0]||""); // 타수가 아니면 캐디에게 묻는 말로
+});
+$("rmLock").onclick = ()=>{ $("rmCover").hidden = false; toast("잠갔어요. 풀려면 아래를 길게 누르세요"); };
+{ const cv = $("rmCover"); let t;
+  cv.addEventListener("pointerdown", ()=>{ cv.classList.add("hold"); t = setTimeout(()=>{ cv.hidden = true; cv.classList.remove("hold"); }, 900); });
+  for(const ev of ["pointerup","pointerleave","pointercancel"]) cv.addEventListener(ev, ()=>{ clearTimeout(t); cv.classList.remove("hold"); });
+}
+
 /* ================= 스코어 · 동반자 · 내기 ================= */
-document.querySelectorAll(".counter button").forEach(b=>b.onclick=()=>{
-  const r = roundHole(); const k = b.dataset.c; r[k] = Math.max(0, (r[k]||0) + Number(b.dataset.d)); save(); renderScore();
+document.querySelectorAll(".counter button[data-c]").forEach(b=>b.onclick=()=>{
+  const r = roundHole(); const k = b.dataset.c; r[k] = Math.max(0, (r[k]||0) + Number(b.dataset.d)); r.unconf = false; save(); renderScore();
 });
 $("cFw").onchange = e=>{ roundHole().fw = e.target.checked; save(); renderScore(); };
 $("cGir").onchange = e=>{ roundHole().gir = e.target.checked; save(); renderScore(); };
@@ -1188,7 +1437,7 @@ function renderScore(){
     const rr = S.round.holes[i]; if(!rr) return;
     const tr = document.createElement("tr"); if(i===S.cur) tr.style.background = "var(--surface2)";
     const diff = rr.strokes ? rr.strokes - ho.par : null;
-    const cells = [holeLabel(ho).replace("번홀",""), ho.par].concat(players.map((p,pi)=>{ const v=p.s[i]||0; tot[pi]+=v; return v||""; })).concat([diff==null?"":(diff>0?"+"+diff:diff===0?"E":diff), rr.putts||""]);
+    const cells = [holeLabel(ho).replace("번홀",""), ho.par].concat(players.map((p,pi)=>{ const v=p.s[i]||0; tot[pi]+=v; return v ? (pi===0 && rr.unconf ? v+"?" : v) : ""; })).concat([diff==null?"":(diff>0?"+"+diff:diff===0?"E":diff), rr.putts||""]);
     cells.forEach((c,j)=>{ const td=document.createElement("td"); td.textContent=c; if(j===cells.length-2&&diff!=null) td.className = diff<0?"under":diff>0?"over":""; tr.appendChild(td); });
     tr.onclick = ()=>goHole(i); t.appendChild(tr);
     if(rr.strokes){ tp+=ho.par; ts+=rr.strokes; tpu+=rr.putts; n++; if(ho.par>3){ fwN++; if(rr.fw) fw++; } if(rr.gir) gir++; }
@@ -1199,6 +1448,9 @@ function renderScore(){
   const longest = shots.reduce((m,s)=>s.dist>(m?m.dist:0)?s:m,null);
   $("roundStats").textContent = n ? `${n}홀 · 평균 퍼트 ${(tpu/n).toFixed(1)} · 페어웨이 ${fwN?Math.round(fw/fwN*100):0}% · 정규 온 ${Math.round(gir/n*100)}%` + (longest?` · 최장 샷 ${longest.club} ${longest.dist}m`:"") : "홀을 마치면 여기에 퍼트 수, 페어웨이·그린 적중률이 정리돼요.";
   renderSettle(players); renderHistory();
+  const un = S.round.holes.map((x,i)=>x.unconf ? i : -1).filter(i=>i>=0);
+  $("unconfCard").hidden = !un.length; const ul = $("unconfList"); ul.innerHTML = "";
+  for(const i of un){ const b = document.createElement("button"); b.className = "btn sm flag"; b.textContent = `${holeLabel(S.course.holes[i])} ${S.round.holes[i].strokes}타?`; b.onclick = ()=>hoOpen(i, false, false); ul.appendChild(b); }
 }
 function renderSettle(players){
   const box = $("settle"); box.innerHTML = ""; $("betCard").hidden = players.length < 2;
@@ -1288,7 +1540,7 @@ $("btnClearHole").onclick = ()=>{ doWithUndo(`${holeLabel(hole())} 위치 지우
 /* ================= 설정 ================= */
 function syncSettings(){
   $("sCourse").value = S.course.name; $("sHoles").value = String(S.course.holes.length);
-  $("sVoice").checked = S.set.voice; $("sAuto").checked = S.set.auto; $("sDetect").checked = S.set.detect; $("sBrief").checked = S.set.brief; $("sAGreen").checked = S.set.agreen; $("sRate").value = S.set.rate;
+  $("sVoice").checked = S.set.voice; $("sAuto").checked = S.set.auto; $("sDetect").checked = S.set.detect; $("sBrief").checked = S.set.brief; $("sAGreen").checked = S.set.agreen; $("sHoAsk").checked = S.set.hoask; $("sTLearn").checked = S.set.tlearn; $("sRate").value = S.set.rate;
   $("sKey").value = S.set.key ? "••••••••" : ""; $("betAmt").value = S.set.bet; $("betDouble").value = S.set.dbl;
 }
 $("sCourse").onchange = e=>{ S.course.name = e.target.value.trim()||S.course.name; save(); update(); renderCourseList(); };
@@ -1306,6 +1558,8 @@ $("sAuto").onchange = e=>{ S.set.auto = e.target.checked; save(); };
 $("sDetect").onchange = e=>{ S.set.detect = e.target.checked; save(); detectCourse(); };
 $("sBrief").onchange = e=>{ S.set.brief = e.target.checked; save(); };
 $("sAGreen").onchange = e=>{ S.set.agreen = e.target.checked; save(); };
+$("sHoAsk").onchange = e=>{ S.set.hoask = e.target.checked; save(); };
+$("sTLearn").onchange = e=>{ S.set.tlearn = e.target.checked; save(); };
 $("sRate").onchange = e=>{ S.set.rate = Number(e.target.value); save(); speak("이 빠르기로 말할게요"); };
 $("btnSaveKey").onclick = ()=>{ const v=$("sKey").value.trim(); if(v && !v.startsWith("•")){ S.set.key = v; save(); $("sKey").value="••••••••"; toast("키를 저장했어요"); aiNote(); } };
 $("btnDelKey").onclick = ()=>{ S.set.key=""; save(); $("sKey").value=""; toast("키를 지웠어요"); aiNote(); };
@@ -1433,7 +1687,7 @@ function goHole(i){
   const before = S.cur;
   S.cur = Math.max(0, Math.min(S.course.holes.length-1, i)); target = null; $("shotInfo").textContent=""; save();
   briefMode = "hole"; update(); fitHole(); ensureElev();
-  ensureHoleElevs([hole()]).then(()=>{ if(S.set.brief && S.cur===before+1) speak(holeBrief(hole())); });
+  ensureHoleElevs([hole()]).then(()=>{ if(S.set.brief && S.cur===before+1 && !hoState){ const a = wxAlerts(); speak(holeBrief(hole()) + (a[0] ? " " + a[0] + "." : "")); } });
 }
 $("prevHole").onclick = ()=>goHole(S.cur-1);
 $("nextHole").onclick = ()=>goHole(S.cur+1);
@@ -1443,13 +1697,21 @@ $("btnArcs").onclick = ()=>{ arcs = !arcs; $("btnArcs").classList.toggle("on", a
 
 let toastT;
 function toast(t, actLabel, act){
+  document.body.classList.toggle("overlay", !$("rm").hidden || !$("ho").hidden);
   let el=document.querySelector(".toast"); if(!el){ el=document.createElement("div"); el.className="toast"; el.setAttribute("role","status"); document.body.appendChild(el); }
   el.innerHTML = ""; const s = document.createElement("span"); s.textContent = t; el.appendChild(s);
   if(actLabel){ const b = document.createElement("button"); b.textContent = actLabel; b.onclick = ()=>{ el.hidden = true; act(); }; el.appendChild(b); }
   el.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>el.hidden=true, actLabel ? 6000 : 2600);
 }
 
-async function keepAwake(){ try{ if("wakeLock" in navigator && document.visibilityState==="visible") await navigator.wakeLock.request("screen"); }catch(e){} }
+let wakeOn = false;
+async function keepAwake(){
+  try{ if("wakeLock" in navigator && document.visibilityState==="visible" && !wakeOn){
+    const w = await navigator.wakeLock.request("screen"); wakeOn = true;
+    w.addEventListener("release", ()=>{ wakeOn = false; rmRender(); });
+  } }catch(e){ wakeOn = false; }
+  rmRender();
+}
 document.addEventListener("visibilitychange", keepAwake);
 
 /* 시작 */
