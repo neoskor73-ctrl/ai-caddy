@@ -82,6 +82,9 @@ main{flex:1;overflow:auto;padding:12px max(16px,env(safe-area-inset-right,0px)) 
 .btn.primary{background:var(--accent);color:var(--accent-fg)}
 .btn.flag{background:var(--flag);color:#13201A}
 .btn.sm{padding:8px 10px;min-width:0;flex:none;font-weight:500;border-radius:10px}
+.btn.danger{background:transparent;color:var(--danger);border:1.5px solid var(--danger)}
+.headrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.headrow h2{margin:0}
 .btn:disabled{opacity:.45}
 .haz{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:4px 0;border-bottom:1px solid var(--line)}
 .haz:last-child{border-bottom:0}
@@ -267,7 +270,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     <!-- 스코어 -->
     <section class="stack" id="p-score" hidden>
       <div class="card">
-        <h2 id="scoreTitle">1번홀 스코어</h2>
+        <div class="headrow"><h2 id="scoreTitle">1번홀 스코어</h2><button class="btn sm danger" id="btnResetTop">스코어 리셋</button></div>
         <div class="score-edit">
           <div><div class="label">내 타수</div><div class="counter"><button data-c="strokes" data-d="-1">−</button><b id="cStrokes">0</b><button data-c="strokes" data-d="1">+</button></div></div>
           <div><div class="label">퍼트</div><div class="counter"><button data-c="putts" data-d="-1">−</button><b id="cPutts">0</b><button data-c="putts" data-d="1">+</button></div></div>
@@ -295,7 +298,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
       <div class="card">
         <h3>오늘의 기록 정리</h3>
         <div class="note" id="roundStats"></div>
-        <div class="row" style="margin-top:8px"><button class="btn sm" id="btnNewRound">새 라운드 시작</button></div>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="btnNewRound">스코어 리셋 (새 라운드 시작)</button></div>
         <div class="note" id="newRoundConfirm" hidden style="margin-top:8px">지금 스코어는 "지난 라운드"에 보관되고 새로 시작해요. 실수로 눌러도 되돌리기로 살릴 수 있어요. <button class="btn sm flag" id="btnNewRoundYes">새로 시작</button> <button class="btn sm" id="btnNewRoundNo">취소</button></div>
       </div>
       <div class="card">
@@ -353,10 +356,16 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     <!-- 설정 -->
     <section class="stack" id="p-set" hidden>
       <div class="card stack">
-        <h2>되돌리기</h2>
+        <h2>리셋 · 되돌리기</h2>
+        <div class="row" style="flex-wrap:wrap;gap:8px">
+          <button class="btn sm danger" data-reset="score">스코어 리셋</button>
+          <button class="btn sm danger" data-reset="course">이 골프장 찍은 위치 모두 지우기</button>
+          <button class="btn sm danger" data-reset="all">앱 전체 초기화</button>
+        </div>
+        <div class="note" id="resetConfirm" hidden><span id="resetMsg"></span> <button class="btn sm flag" id="btnResetYes">리셋</button> <button class="btn sm" id="btnResetNo">취소</button></div>
         <div class="note" id="undoTxt">아직 되돌릴 작업이 없어요.</div>
         <div class="row"><button class="btn flag sm" id="btnUndo" disabled>마지막 작업 되돌리기</button></div>
-        <div class="note">새 라운드 시작, 홀 위치 지우기, 그린·티 다시 찍기, 골프장 바꾸기, 홀 수 바꾸기, 코스 불러오기 같은 작업을 최근 20개까지 되돌릴 수 있어요. 앱을 껐다 켜도 남아 있습니다.</div>
+        <div class="note">리셋, 새 라운드 시작, 홀 위치 지우기, 그린·티 다시 찍기, 골프장 바꾸기, 홀 수 바꾸기, 코스 불러오기 같은 작업을 최근 20개까지 되돌릴 수 있어요. 앱을 껐다 켜도 남아 있습니다.</div>
       </div>
       <div class="card stack">
         <h2>골프장</h2>
@@ -1224,6 +1233,23 @@ function renderHistory(){
   $("hcpTxt").textContent = full.length>=3 ? `대략 핸디 ${(full.slice(0,Math.max(1,Math.round(full.length*0.4))).reduce((s,x)=>s+x,0)/Math.max(1,Math.round(full.length*0.4))*0.96).toFixed(1)} (공식 아님)` : "18홀 3번 이상 치면 대략 핸디가 나와요";
 }
 $("btnNewRound").onclick = ()=>{ $("newRoundConfirm").hidden = false; };
+$("btnResetTop").onclick = ()=>{ $("newRoundConfirm").hidden = false; $("newRoundConfirm").scrollIntoView({behavior:"smooth", block:"center"}); };
+/* 리셋 (설정) — 모두 되돌리기 가능 */
+const RESETS = {
+  score: { msg:"지금 스코어를 '지난 라운드'에 보관하고 0타부터 새로 시작해요.", label:"스코어 리셋",
+    fn:()=>{ archiveRound(); const mates = S.round.mates.map(m=>({name:m.name, s:Array(S.course.holes.length).fill(0)})); S.round = newRound(S.course.holes.length); S.round.mates = mates; S.cur = 0; } },
+  course: { msg:"이 골프장의 모든 홀에서 직접 찍은 그린·티·해저드·경사 표시를 지워요. 공개 지도 자료는 남아요.", label:"골프장 위치 모두 지우기",
+    fn:()=>{ for(const h of S.course.holes){ h.green = null; h.tee = null; h.hazards = []; h.gElev = null; delete h.tElev; delete h.slope; delete h.slopeUser; } S.round.pins = {}; } },
+  all: { msg:"골프장 위치·스코어·지난 라운드·클럽 거리·설정을 모두 처음 상태로 돌려요(Claude 키는 그대로).", label:"앱 전체 초기화",
+    fn:()=>{ const key = S.set.key; S = hydrate(defaults()); S.set.key = key; } }
+};
+let resetKind = null;
+document.querySelectorAll("[data-reset]").forEach(b=>b.onclick = ()=>{ resetKind = b.dataset.reset; $("resetMsg").textContent = RESETS[resetKind].msg + " 실수해도 되돌리기로 살릴 수 있어요."; $("resetConfirm").hidden = false; });
+$("btnResetNo").onclick = ()=>{ $("resetConfirm").hidden = true; resetKind = null; };
+$("btnResetYes").onclick = ()=>{
+  const r = RESETS[resetKind]; if(!r) return; $("resetConfirm").hidden = true; resetKind = null;
+  doWithUndo(r.label, r.fn); target = null; syncSettings(); update(); fitHole(); renderBag(); renderCourseList();
+};
 $("btnNewRoundNo").onclick = ()=>{ $("newRoundConfirm").hidden = true; };
 $("btnNewRoundYes").onclick = ()=>{
   doWithUndo("새 라운드 시작", ()=>{ archiveRound(); const mates = S.round.mates.map(m=>({name:m.name, s:Array(S.course.holes.length).fill(0)})); S.round = newRound(S.course.holes.length); S.round.mates = mates; S.cur = 0; });
