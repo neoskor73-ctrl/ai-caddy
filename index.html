@@ -199,6 +199,11 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
           <span class="label">오늘 핀</span>
           <button class="seg" data-pin="f">앞핀</button><button class="seg" data-pin="c">중핀</button><button class="seg" data-pin="b">뒤핀</button><button class="seg" data-pin="tap">지도에서 찍기</button>
         </div>
+        <div class="pinrow">
+          <span class="label">그린 경사</span>
+          <span id="slopeTxt" class="note" style="flex:1;min-width:0;margin:0"></span>
+          <button class="seg" data-pin="slope">낮은 쪽 표시</button>
+        </div>
       </div>
 
       <div class="card club">
@@ -374,6 +379,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sAuto"> 다음 홀 티에 도착하면 자동으로 홀 넘기기</label>
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sDetect"> 골프장에 도착하면 자동으로 알아보기</label>
         <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sBrief"> 다음 홀로 넘어가면 홀 브리핑 읽어 주기</label>
+        <label class="pill" style="align-self:flex-start"><input type="checkbox" id="sAGreen"> 그린 후보 위에 서면 이 홀 그린으로 자동 저장</label>
         <div class="field"><label for="sRate">말 빠르기</label><input id="sRate" type="range" min="0.7" max="1.4" step="0.1"></div>
       </div>
       <div class="card stack">
@@ -421,7 +427,7 @@ function defaults(){
   return { courses:{[c.id]:c}, courseId:c.id,
     bag: DEFAULT_BAG.map(([name,carry])=>({name,carry,log:[]})),
     round: newRound(18), cur: 0, history: [],
-    set: { voice:true, auto:false, detect:true, brief:true, rate:1.05, key:"", bet:1000, dbl:"0" } };
+    set: { voice:true, auto:false, detect:true, brief:true, agreen:true, rate:1.05, key:"", bet:1000, dbl:"0" } };
 }
 let S;
 function hydrate(raw){
@@ -430,7 +436,7 @@ function hydrate(raw){
     s.course.id = s.course.id || SERENITY.id; s.courses = {[s.course.id]: s.course}; s.courseId = s.course.id;
   }
   delete s.course;
-  s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, rate:1.05, key:"", bet:1000, dbl:"0" }, s.set||{});
+  s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, agreen:true, rate:1.05, key:"", bet:1000, dbl:"0" }, s.set||{});
   s.round.pins = s.round.pins || {}; s.round.mates = s.round.mates || [];
   if(!s.courses[s.courseId]) s.courseId = Object.keys(s.courses)[0];
   Object.defineProperty(s, "course", { get(){ return this.courses[this.courseId]; }, enumerable:false, configurable:true });
@@ -609,7 +615,7 @@ async function elevOf(points){
   return (await r.json()).elevation;
 }
 async function ensureElev(){
-  const h = hole();
+  const h = hole(); if(h.green) ensureSlope(h);
   try{
     if(h.green && h.gElev==null){ const [e] = await elevOf([h.green]); h.gElev = e; save(); }
     if(me && (!meElevAt || dist(meElevAt, me) > 15)){ const [e] = await elevOf([me]); meElev = e; meElevAt = me.slice(); }
@@ -664,6 +670,7 @@ function renderTools(){
   const box = $("mapTools"); box.innerHTML = "";
   let list = tab==="course" ? TOOLS_COURSE : TOOLS_PLAY.slice();
   if(tab!=="course" && tool==="pin") list = list.concat([["pin","핀 찍기"]]);
+  if(tab!=="course" && tool==="slope") list = list.concat([["slope","낮은 쪽 찍기"]]);
   if(tab!=="course" && simulated) list = list.concat([["sim","내 위치(연습)"]]);
   if(!list.some(t=>t[0]===tool)) tool = "measure";
   for(const [k,txt] of list){
@@ -674,7 +681,7 @@ function renderTools(){
 }
 function hint(){
   const t = { green:"사진에서 그린 한가운데를 누르세요 (노란 원 근처면 자동 맞춤)", tee:"티잉 구역을 누르세요", hazard:`${$("hazType").value} 위치를 누르세요 (여러 개 가능)`,
-    measure:"지도를 누르면 그 지점까지 거리가 나와요", sim:"누른 곳에 서 있는 것처럼 계산해요(연습용)", pin:"그린 위에서 오늘 핀이 꽂힌 곳을 누르세요" }[tool];
+    measure:"지도를 누르면 그 지점까지 거리가 나와요", sim:"누른 곳에 서 있는 것처럼 계산해요(연습용)", pin:"그린 위에서 오늘 핀이 꽂힌 곳을 누르세요", slope:"그린에서 낮은 쪽(공이 흘러가는 쪽) 가장자리를 누르세요" }[tool];
   const el = $("mapHint"); el.textContent = t; el.hidden = !(tab==="course" || tool!=="measure");
 }
 map.on("click",(e)=>{
@@ -688,7 +695,8 @@ map.on("click",(e)=>{
   }
   else if(tool==="tee"){ const fn=()=>{ h.tee = p; }; if(h.tee) doWithUndo(`${holeLabel(h)} 티 다시 찍기`, fn); else { fn(); save(); toast(`${holeLabel(h)} 티 저장`); } }
   else if(tool==="hazard"){ h.hazards.push({ p, type:$("hazType").value }); save(); toast(`${$("hazType").value} 추가`, "되돌리기", ()=>{ h.hazards.pop(); save(); update(); }); }
-  else if(tool==="sim"){ simulated = true; setMe(p, 3); gpsStatus(3); ensureElev(); detectCourse(); }
+  else if(tool==="sim"){ simulated = true; setMe(p, 3); gpsStatus(3); ensureElev(); detectCourse(); autoGreen(); }
+  else if(tool==="slope"){ if(h.green && dist(h.green,p) > 2){ doWithUndo(`${holeLabel(h)} 그린 경사 표시`, ()=>{ h.slopeUser = Math.round(bearing(h.green,p)); }); } tool = "measure"; renderTools(); }
   else if(tool==="pin"){ S.round.pins[S.cur] = p; save(); tool = "measure"; renderTools(); toast("오늘 핀 위치 저장"); }
   else { target = p; }
   update();
@@ -710,6 +718,13 @@ function draw(){
     if(g.b) L.marker(g.b,{icon:icon("mk-fb")}).addTo(layer);
     if(g.pin) L.marker(g.pin,{icon:icon("mk-pin"),zIndexOffset:500}).addTo(layer).bindTooltip("핀",{direction:"top",className:"lbl s"});
     L.circle(g.c,{radius:(h.depth||28)/2,color:"#E2A80B",weight:1,fillOpacity:.08}).addTo(layer);
+    const si = slopeInfo(h);
+    if(si && si.side){ // 낮은 쪽 화살표
+      const r = (h.depth||28)/2, tip = offset(g.c, si.fall, r*0.8);
+      L.polyline([offset(g.c, si.fall+180, r*0.6), tip],{color:"#7FD3FF",weight:3,opacity:.95}).addTo(layer);
+      L.polyline([offset(tip, si.fall+150, r*0.35), tip, offset(tip, si.fall-150, r*0.35)],{color:"#7FD3FF",weight:3,opacity:.95}).addTo(layer)
+        .bindTooltip(h.slopeUser!=null ? "낮은 쪽(직접 표시)" : "낮은 쪽(추정)",{direction:"top",className:"lbl s"});
+    }
     if(arcs){ // 거리원: 그린에서 50·100·150·200m
       for(const r of [50,100,150,200]){
         L.circle(g.c,{radius:r,color:"#fff",weight:1.5,fill:false,opacity:.75,dashArray:"2 6"}).addTo(layer);
@@ -754,7 +769,7 @@ function startGps(){
     const good = fixes.filter(f=>f[2] <= Math.max(25, accuracy*1.5));
     const w = good.reduce((s,f)=>s+1/f[2],0);
     setMe([good.reduce((s,f)=>s+f[0]/f[2],0)/w, good.reduce((s,f)=>s+f[1]/f[2],0)/w], accuracy); gpsStatus(accuracy);
-    detectCourse(); autoAdvance(); ensureElev(); update();
+    detectCourse(); autoGreen(); autoAdvance(); ensureElev(); update();
   },(err)=>{ gpsStatus(null); if(err.code===1) toast("위치 권한을 허용해 주세요 (브라우저 설정 → 위치)"); },
   { enableHighAccuracy:true, maximumAge:2000, timeout:20000 });
 }
@@ -821,6 +836,7 @@ function update(redraw=true){
   $("holeSetState").textContent = `그린 ${h.green?"저장됨":"없음"} · 티 ${h.tee?"저장됨":"없음"} · 내가 찍은 해저드 ${h.hazards.length}개  |  전체 ${S.course.holes.length}홀 중 ${done}홀 그린 저장`;
   const shots = S.round.shots.filter(s=>s.hole===S.cur);
   if(!document.getElementById("shotClubSel")) $("shotInfo").textContent = shots.length ? `이 홀 샷 기록 ${shots.length}개 · 마지막: ${shots[shots.length-1].club}` + (shots[shots.length-1].dist?` ${shots[shots.length-1].dist}m`:"") : "샷하기 전 공 옆에서 누르면, 다음 기록 때 비거리가 자동으로 재져요.";
+  const si = slopeInfo(h); $("slopeTxt").textContent = si ? si.text.replace(/^그린이 /,"") : h.green ? "주변 산세를 확인하는 중…" : "그린 위치를 정하면 알려 드려요";
   renderScore(); renderBrief();
   if(redraw) draw();
 }
@@ -852,6 +868,7 @@ function adviceText(){
   }
   if(weather && pl.drift>=3){ const side = pl.cross>0 ? "오른쪽" : "왼쪽"; parts.push(`바람이 ${side}에서 불어요. ${side}으로 ${Math.round(pl.drift)}미터 정도 보고 치세요.`); }
   const pv = S.round.pins[S.cur]; if(pv==="b") parts.push("뒤핀이라 그린 넘어가지 않게 주의하세요."); else if(pv==="f") parts.push("앞핀이라 짧으면 굴려서 붙이기 어려워요, 한 클럽 여유 있게.");
+  if(pl.d < 180){ const si = slopeInfo(h); if(si && si.side) parts.push(si.text); }
   parts.push(mental());
   return parts.filter(Boolean).join(" ");
 }
@@ -878,10 +895,69 @@ function mental(){
 }
 document.querySelectorAll("[data-pin]").forEach(b=>b.onclick=()=>{
   const k = b.dataset.pin;
+  if(k==="slope"){ if(!hole().green) return toast("먼저 그린 위치가 있어야 해요"); tool = "slope"; renderTools(); map.setView(hole().green, 19); return; }
   if(k==="tap"){ if(!hole().green) return toast("먼저 그린 위치가 있어야 해요"); tool = "pin"; renderTools(); map.setView(hole().green, 19); return; }
   if(k==="c") delete S.round.pins[S.cur]; else S.round.pins[S.cur] = k;
   save(); update();
 });
+
+/* ================= 그린 경사 · 그린 자동 잡기 ================= */
+// 무료 지형 자료는 약 90m 칸이라 그린 하나의 경사는 못 잰다. 150·250m 둘레의 산세로 "낮은 쪽"만 추정한다.
+const SLOPE_R = [150, 250];
+const DEG = 180/Math.PI;
+function compass(b){ return ["북","북동","동","남동","남","남서","서","북서"][Math.round(((b%360)+360)%360/45)%8] + "쪽"; }
+async function ensureSlope(h){
+  h = h || hole();
+  if(!h.green || (h.slope && h.slope.at && dist(h.slope.at, h.green) < 5)) return;
+  const pts = []; for(const R of SLOPE_R) for(let b=0;b<360;b+=30) pts.push(offset(h.green, b, R));
+  try{
+    const e = await elevOf(pts); const vs = [];
+    SLOPE_R.forEach((R,j)=>{ let gx=0, gy=0; for(let i=0;i<12;i++){ const z = e[j*12+i]; gx += z*Math.sin(rad(i*30)); gy += z*Math.cos(rad(i*30)); } vs.push([gx/(6*R), gy/(6*R)]); });
+    const fallOf = v=> (Math.atan2(-v[0], -v[1])*DEG + 360) % 360;
+    const gx = (vs[0][0]+vs[1][0])/2, gy = (vs[0][1]+vs[1][1])/2;
+    h.slope = { at:h.green.slice(), fall:Math.round(fallOf([gx,gy])), pct:+(Math.hypot(gx,gy)*100).toFixed(1), sure: Math.abs(angDiff(fallOf(vs[0]), fallOf(vs[1]))) <= 60 };
+    save(); update(false);
+  }catch(err){}
+}
+function slopeInfo(h, from){
+  if(!h || !h.green) return null;
+  const user = h.slopeUser != null, s = h.slope;
+  if(!user){
+    if(!s) return null;
+    if(s.pct < 3) return { text:"주변이 평평한 편이라 큰 경사는 없을 것 같아요(산세 기준 추정)." };
+    if(!s.sure) return { text:"주변 산세가 복잡해서 경사는 현장에서 봐야 해요. 보고 나서 '낮은 쪽 표시'로 남겨 두세요." };
+  }
+  const fall = user ? h.slopeUser : s.fall;
+  if(from === undefined) from = me && dist(me, h.green) > 15 ? me : h.tee;
+  const src = user ? "직접 표시" : "산세 기준 추정";
+  if(!from || dist(from, h.green) < 15) return { fall, side:compass(fall), text:`그린이 ${compass(fall)}으로 낮아요(${src}). 퍼트가 그쪽으로 흐르기 쉬워요.` };
+  const rel = angDiff(fall, bearing(from, h.green)); let side, tip;
+  if(Math.abs(rel) <= 45){ side = "뒤쪽"; tip = "넘어가면 내리막 어프로치가 돼요. 핀보다 짧게 보세요."; }
+  else if(Math.abs(rel) >= 135){ side = "앞쪽(치는 쪽)"; tip = "핀보다 앞에 두면 오르막 퍼트라 편해요."; }
+  else if(rel > 0){ side = "오른쪽"; tip = "퍼트가 오른쪽으로 휘기 쉬워요. 핀 왼쪽을 보세요."; }
+  else { side = "왼쪽"; tip = "퍼트가 왼쪽으로 휘기 쉬워요. 핀 오른쪽을 보세요."; }
+  return { fall, side, text:`그린이 ${side}으로 낮아요(${src}). ${tip}` };
+}
+// 그린 후보 위에 서면(두 번 연속, 정확도 15m 이내) 아직 그린이 없는 이 홀의 그린으로 저장
+let agCand = null, agHits = 0;
+function autoGreen(){
+  const h = hole(), c = catOf(S.courseId);
+  if(!S.set.agreen || !me || h.green || !c || !c.greens.length || meAcc==null || meAcc > 15){ agHits = 0; return; }
+  const used = S.course.holes.filter(x=>x.green);
+  const free = c.greens.filter(g=>!used.some(x=>dist(x.green, g) < 15));
+  if(!free.length) return;
+  const g = free.reduce((m,x)=>dist(me,x) < dist(me,m) ? x : m);
+  const prev = S.course.holes[S.cur-1];
+  const far = (h.tee && dist(h.tee, g) > 700) || (prev && prev.green && dist(prev.green, g) > 900);
+  if(far || dist(me, g) > Math.max(10, g[2]/2)){ agCand = null; agHits = 0; return; }
+  agHits = agCand === g ? agHits + 1 : 1; agCand = g;
+  if(agHits < (simulated ? 1 : 2)) return;
+  agCand = null; agHits = 0;
+  checkpoint(`${holeLabel(h)} 그린 자동 저장`);
+  h.green = [g[0], g[1]]; h.depth = g[2]; h.gElev = null; save();
+  toast(`${holeLabel(h)} 그린을 자동으로 저장했어요`, "되돌리기", undo);
+  ensureElev(); update();
+}
 
 /* ================= 브리핑 (골프장 전체 · 홀별) ================= */
 let briefMode = "hole";
@@ -937,6 +1013,7 @@ function holeBrief(h){
   const landing = hz.filter(x=>x.g > 40).slice(0,3);
   const nearG = hz.filter(x=>x.g <= 40);
   if(landing.length) parts.push("조심할 곳: " + landing.map(x=>`티에서 ${Math.round(x.d)}미터 ${x.side} ${x.z.type}`).join(", ") + ".");
+  const si = slopeInfo(h, h.tee || null); if(si) parts.push(si.text);
   if(nearG.length) parts.push(`그린 주변에 ${[...new Set(nearG.map(x=>x.z.type))].join("·")} ${nearG.length}개가 있어요.`);
   // 공략
   const bag = bagSorted(); const elv = el||0;
@@ -1176,7 +1253,7 @@ $("btnClearHole").onclick = ()=>{ doWithUndo(`${holeLabel(hole())} 위치 지우
 /* ================= 설정 ================= */
 function syncSettings(){
   $("sCourse").value = S.course.name; $("sHoles").value = String(S.course.holes.length);
-  $("sVoice").checked = S.set.voice; $("sAuto").checked = S.set.auto; $("sDetect").checked = S.set.detect; $("sBrief").checked = S.set.brief; $("sRate").value = S.set.rate;
+  $("sVoice").checked = S.set.voice; $("sAuto").checked = S.set.auto; $("sDetect").checked = S.set.detect; $("sBrief").checked = S.set.brief; $("sAGreen").checked = S.set.agreen; $("sRate").value = S.set.rate;
   $("sKey").value = S.set.key ? "••••••••" : ""; $("betAmt").value = S.set.bet; $("betDouble").value = S.set.dbl;
 }
 $("sCourse").onchange = e=>{ S.course.name = e.target.value.trim()||S.course.name; save(); update(); renderCourseList(); };
@@ -1193,6 +1270,7 @@ $("sVoice").onchange = e=>{ S.set.voice = e.target.checked; save(); };
 $("sAuto").onchange = e=>{ S.set.auto = e.target.checked; save(); };
 $("sDetect").onchange = e=>{ S.set.detect = e.target.checked; save(); detectCourse(); };
 $("sBrief").onchange = e=>{ S.set.brief = e.target.checked; save(); };
+$("sAGreen").onchange = e=>{ S.set.agreen = e.target.checked; save(); };
 $("sRate").onchange = e=>{ S.set.rate = Number(e.target.value); save(); speak("이 빠르기로 말할게요"); };
 $("btnSaveKey").onclick = ()=>{ const v=$("sKey").value.trim(); if(v && !v.startsWith("•")){ S.set.key = v; save(); $("sKey").value="••••••••"; toast("키를 저장했어요"); aiNote(); } };
 $("btnDelKey").onclick = ()=>{ S.set.key=""; save(); $("sKey").value=""; toast("키를 지웠어요"); aiNote(); };
@@ -1243,6 +1321,7 @@ function context(){
     기온_C: weather?weather.t:null,
     해저드: me && g ? hazardsFor(h).map(z=>({종류:z.type, 거리_m:Math.round(dist(me,z.p)), 위치:sideOf(z.p,me,g.c).trim()})).filter(z=>z.거리_m<400) : [],
     추천클럽: lastClub?lastClub.club.name:null,
+    그린경사: (slopeInfo(h)||{}).text || null,
     내클럽_캐리_m: S.bag.map(c=>({클럽:c.name, 캐리:c.carry, 기록평균: c.log.length?avg(c.log):null, 기록범위: c.log.length?`${Math.min(...c.log)}~${Math.max(...c.log)}`:null})),
     오늘스코어: S.round.holes.map((r,i)=>r.strokes?`${holeLabel(S.course.holes[i])}:${r.strokes}타(파${S.course.holes[i].par})`:null).filter(Boolean).join(", "),
     이번홀_샷: S.round.shots.filter(s=>s.hole===S.cur).map(s=>`${s.club}${s.dist?" "+s.dist+"m":""}`)
@@ -1275,6 +1354,7 @@ function localAnswer(q){
   if(/(몇\s*미터|거리|얼마)/.test(q) && pl) return `${S.round.pins[S.cur]?"핀":"그린 중앙"}까지 ${Math.round(pl.d)}미터, 실제로는 ${Math.round(pl.plays)}미터 보세요.`;
   if(/(클럽|몇\s*번|뭐\s*잡)/.test(q) && lastClub) return `${lastClub.club.name} 추천해요. ${lastClub.note||""}`;
   if(/(스코어|몇\s*타)/.test(q)) return $("totalTxt").textContent;
+  if(/(경사|라이|휘|브레이크|흐르|기울)/.test(q)){ const si = slopeInfo(hole()); return si ? si.text : "아직 이 홀 그린 경사 정보가 없어요. 그린 위치를 먼저 정해 주세요."; }
   return adviceText();
 }
 async function ask(q){
