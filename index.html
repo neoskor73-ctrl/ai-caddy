@@ -892,6 +892,8 @@ function draw(){
     if(g.f) L.marker(g.f,{icon:icon("mk-fb")}).addTo(layer);
     if(g.b) L.marker(g.b,{icon:icon("mk-fb")}).addTo(layer);
     if(g.pin) L.marker(g.pin,{icon:icon("mk-pin"),zIndexOffset:500}).addTo(layer).bindTooltip("핀",{direction:"top",className:"lbl s"});
+    const ap = tab==="play" ? approachPlan() : null;
+    if(ap && !ap.inBunker){ L.circle(ap.land,{radius:1.5,color:"#fff",weight:2,fillColor:"#E2A80B",fillOpacity:1}).addTo(layer).bindTooltip("떨어뜨릴 곳",{permanent:true,direction:"left",className:"lbl s"}); }
     L.circle(g.c,{radius:(h.depth||28)/2,color:"#E2A80B",weight:1,fillOpacity:.08}).addTo(layer);
     const si = slopeInfo(h);
     if(si && si.side){ // 낮은 쪽 화살표
@@ -1349,6 +1351,73 @@ function greenSide(p, h){ // 치는 쪽에서 본 그린의 앞·뒤·왼쪽·�
   const a = angDiff(bearing(h.green, p), bearing(me, h.green));
   return Math.abs(a) <= 45 ? "뒤" : Math.abs(a) >= 135 ? "앞" : a > 0 ? "오른쪽" : "왼쪽";
 }
+
+/* ================= 그린 주변 어프로치 브리핑 ================= */
+/* 그린 앞 끝까지 70m 안: 떨어뜨릴 곳·굴러갈 거리로 샷 종류와 클럽, 스윙 크기를 고름.
+   굴림 비율(대략): 8번 아이언 1:4, 9번 1:3, 피칭 1:2, 어프로치 웨지 1:1, 샌드 웨지 1:0.5 */
+const AP_ZONE = 70;
+function approachPlan(){
+  const h = hole(); if(!me || !h.green) return null;
+  const g = greenPts(h), aim = g.pin || g.c, r = (h.depth||28)/2;
+  const dG = dist(me, h.green); if(dG < r + 2) return null;
+  const dPin = dist(me, aim), dFront = g.f ? dist(me, g.f) : Math.max(0, dG - r);
+  if(dFront > AP_ZONE) return null;
+  const room = Math.max(0, dPin - dFront); // 그린 위에서 굴릴 수 있는 길이
+  const dir = bearing(me, aim);
+  // 내가 벙커 안인가? (벙커 표시점 7m 안)
+  const inBunker = hazardsFor(h).some(z=>/벙커/.test(z.type) && dist(z.p, me) < 7);
+  // 떨어뜨릴 곳: 그린 앞 끝에서 2~3m 안쪽(굴릴 공간이 짧으면 1m)
+  let carry = dFront + Math.min(3, Math.max(1, room/3));
+  // 길목 해저드(벙커·물)가 떨어질 곳까지 가는 길에 있으면 띄워서 넘겨야 함
+  const block = corridorHaz(h, me, offset(me, dir, carry + 2), 7).filter(x=>/벙커|워터/.test(x.z.type));
+  // 굴림을 바꾸는 것: 그린 높낮이, 그린 경사(멀어지는 쪽이면 더 굴러감)
+  let rollMul = 1; const notes = [];
+  const elev = (meElev!=null && h.gElev!=null) ? Math.max(-8, Math.min(8, h.gElev - meElev)) : 0;
+  if(elev >= 2){ rollMul *= 0.8; notes.push(`그린이 ${Math.round(elev)}미터 높은 오르막이라 공이 덜 굴러요. 조금 더 세게.`); }
+  else if(elev <= -2){ rollMul *= 1.25; notes.push(`그린이 ${Math.round(-elev)}미터 낮은 내리막이라 많이 굴러요. 짧게 떨어뜨리세요.`); }
+  const si = slopeInfo(h, me);
+  if(si && si.side==="뒤쪽"){ rollMul *= 1.3; notes.push("그린이 뒤로 낮아 공이 멀리 굴러가요. 핀보다 짧게 떨어뜨리세요."); }
+  else if(si && si.side && si.side.startsWith("앞쪽")){ rollMul *= 0.75; notes.push("그린이 내 쪽으로 낮아 공이 빨리 서요. 핀까지 과감하게."); }
+  else if(si && si.side) notes.push(si.text);
+  const roll = Math.max(0, dPin - carry), ratio = carry > 0 ? roll / carry / rollMul : 0;
+  const find = re => S.bag.find(c=>re.test(c.name));
+  const SW = find(/샌드/) || find(/로브|58|56/), AW = find(/어프로치|갭|52|50/) || SW, PW = find(/피칭/) || AW, I9 = find(/9번/) || PW, I8 = find(/8번/) || I9;
+  let shot, club;
+  if(inBunker){ shot = "벙커 샷"; club = SW; }
+  else if(block.length){ shot = "띄우는 샷(피치)"; club = SW; carry = Math.max(carry, block[0].d + 6); }
+  else if(ratio >= 3.5){ shot = "굴리는 샷(러닝)"; club = I8; }
+  else if(ratio >= 2.5){ shot = "굴리는 샷(러닝)"; club = I9; }
+  else if(ratio >= 1.6){ shot = "칩샷"; club = PW; }
+  else if(ratio >= 0.8){ shot = "칩샷"; club = AW; }
+  else { shot = "띄우는 샷(피치)"; club = SW; }
+  const putter = !inBunker && !block.length && dFront <= 3;
+  const f = club && club.carry ? carry / club.carry : 0;
+  const swing = f < 0.2 ? "퍼팅하듯 아주 작게" : f < 0.35 ? "무릎에서 무릎까지" : f < 0.55 ? "허리에서 허리까지" : f < 0.8 ? "어깨에서 어깨까지" : "거의 풀스윙으로";
+  const land = offset(me, dir, carry);
+  // 그린 너머·옆 위험
+  const around = hazardsFor(h).filter(z=>z.type!=="목표 지점" && dist(z.p, h.green) <= r + 25).map(z=>({ z, side:greenSide(z.p, h) }));
+  return { h, g, aim, dPin, dFront, room, carry, roll:Math.max(0, dPin - carry), shot, club, swing, putter, block, inBunker, notes, land, around, elev };
+}
+function approachLines(ap){
+  const out = [];
+  out.push(`그린 앞 끝까지 ${Math.round(ap.dFront)}미터, ${ap.g.pin ? "핀" : "그린 중앙"}까지 ${Math.round(ap.dPin)}미터, 그린 위 굴릴 공간은 ${Math.round(ap.room)}미터예요.`);
+  if(ap.inBunker){
+    out.push(`벙커 샷: ${ap.club ? ap.club.name + "," : ""} 페이스를 열고 발을 모래에 묻은 뒤 공 뒤 5센티미터 모래를 치세요. ${Math.round(ap.dPin)}미터면 평소 그 거리 두 배 크기로 끝까지 휘두르세요.`);
+  } else {
+    if(ap.block.length) out.push(`가는 길 ${Math.round(ap.block[0].d)}미터에 ${ap.block[0].z.type}가 있어 굴릴 수 없어요. 띄워서 넘겨야 해요.`);
+    out.push(`추천: ${ap.shot}, ${ap.club ? ap.club.name : "웨지"}. ${Math.round(ap.carry)}미터 날려 그린 ${ap.carry - ap.dFront >= 1 ? Math.round(ap.carry - ap.dFront) + "미터 안쪽" : "끝"}에 떨어뜨리고 ${Math.round(ap.roll)}미터 굴리세요. 스윙은 ${ap.swing}.`);
+    if(ap.putter) out.push("그린 바로 앞이고 잔디가 짧으면 퍼터로 굴려도 좋아요.");
+  }
+  for(const n of ap.notes) out.push(n);
+  const back = ap.around.find(x=>x.side==="뒤"), water = ap.around.find(x=>/워터/.test(x.z.type));
+  if(water) out.push(`그린 ${water.side}쪽에 물이 있어요. 그쪽으로는 절대 길지 않게.`);
+  else if(back) out.push(`그린 뒤에 ${back.z.type}가 있어 길면 안 돼요. 짧은 게 나아요.`);
+  const sides = [...new Set(ap.around.filter(x=>x!==back && x!==water).map(x=>`${x.side} ${x.z.type}`))];
+  if(sides.length) out.push(`그린 주변: ${sides.slice(0,3).join(", ")}.`);
+  if(weather && weather.ws >= 5 && /띄우는/.test(ap.shot)) out.push("바람이 세서 높이 띄우면 흔들려요. 될 수 있으면 낮게 굴리세요.");
+  const pv = S.round.pins[S.cur]; if(pv==="b") out.push("뒤핀이라 굴릴 공간이 넉넉해요."); else if(pv==="f") out.push("앞핀이라 굴릴 공간이 짧아요. 높게 띄워 세우거나, 핀을 지나가도 괜찮다는 생각으로.");
+  return out;
+}
 function hereBrief(){
   const h = hole();
   if(!me) return "GPS 위치를 찾는 중이에요. 하늘이 트인 곳에서 잠시 기다린 뒤 다시 눌러 주세요.";
@@ -1357,12 +1426,18 @@ function hereBrief(){
   const rh = roundHole(), dG = dist(me, h.green), r = (h.depth||28)/2;
   const off = otherHoleNear(h); if(off) parts.push(`지금 위치는 ${holeLabel(off)} 근처 같아요. 홀 번호가 맞는지 확인해 주세요.`);
   const onT = h.tee && dist(me, h.tee) < 35;
-  const where = dG < r + 3 ? "그린 위예요" : onT ? "티잉 구역이에요" : dG < r + 30 ? "그린 주변이에요" : rh.strokes ? `${rh.strokes+1}번째 샷 자리예요` : h.tee ? `티에서 ${Math.round(dist(me, h.tee))}미터 나온 곳이에요` : "코스 위예요";
+  const where = dG < r + 3 ? "그린 위예요" : onT ? "티잉 구역이에요" : dG < r + 30 ? "그린 주변이에요" : approachPlan() ? "어프로치 거리예요" : rh.strokes ? `${rh.strokes+1}번째 샷 자리예요` : h.tee ? `티에서 ${Math.round(dist(me, h.tee))}미터 나온 곳이에요` : "코스 위예요";
   parts.push(`${holeLabel(h)} 파${h.par}, ${where}.`);
   if(dG < r + 3){ // 그린 위: 핀 거리와 경사만
     if(g.pin) parts.push(`핀까지 ${Math.round(dist(me, aim))}미터.`);
     const si = slopeInfo(h, null); if(si) parts.push(si.text);
     return parts.join(" ");
+  }
+  const ap = approachPlan();
+  if(ap){
+    parts.push(...approachLines(ap));
+    for(const a of wxAlerts().slice(0,1)) parts.push(a.replace(/m\/s/g, "미터") + ".");
+    return parts.filter(Boolean).join(" ");
   }
   const pl = playsLike(me, aim, h.gElev);
   parts.push(`${g.pin ? "핀" : "그린 중앙"}까지 ${Math.round(pl.d)}미터` + (g.f && g.b ? `, 그린 앞 ${Math.round(dist(me, g.f))}, 뒤 ${Math.round(dist(me, g.b))}미터.` : "."));
@@ -1965,7 +2040,7 @@ function localAnswer(q){
 async function ask(q){
   q = q.trim(); if(!q) return;
   addMsg("me", q); $("askInput").value = "";
-  if(/브리핑|코스 정보|여기 (어때|정보)|어디쯤|공략|끊어/.test(q)){ const a = hereBrief(); addMsg("ai", a); speak(a); return; }
+  if(/브리핑|코스 정보|여기 (어때|정보)|어디쯤|공략|끊어|어프로치/.test(q)){ const a = hereBrief(); addMsg("ai", a); speak(a); return; }
   if(!S.set.key){ const a = localAnswer(q); addMsg("ai", a); speak(a); return; }
   const bubble = addMsg("ai", "생각 중…");
   try{ const a = await askClaude(q); bubble.textContent = a; speak(a); }
