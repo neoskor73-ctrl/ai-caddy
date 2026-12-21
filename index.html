@@ -53,6 +53,13 @@ button{cursor:pointer}
 .mapbtns{position:absolute;right:8px;bottom:10px;z-index:500;display:flex;flex-direction:column;gap:6px}
 .mapbtns button{width:42px;height:42px;border-radius:12px;border:0;background:rgba(255,255,255,.92);color:#13201A;font-size:13px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .mapbtns button.on{background:var(--flag)}
+#profSvg text{font:11px var(--body);fill:var(--muted)}
+#profSvg .ln{fill:none;stroke:var(--accent);stroke-width:2.5}
+#profSvg .ar{fill:var(--accent);opacity:.14}
+#profSvg .gd{stroke:var(--line);stroke-width:1}
+#profSvg .me{fill:#2F80ED;stroke:#fff;stroke-width:1.5}
+#profSvg .gr{fill:var(--flag);stroke:#fff;stroke-width:1.5}
+#profSvg .lz{fill:none;stroke:var(--flag);stroke-width:2;stroke-dasharray:3 3}
 .hint{position:absolute;left:8px;bottom:10px;right:60px;z-index:500;background:rgba(19,32,26,.82);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:10px;pointer-events:none}
 .wind{position:absolute;right:8px;top:52px;z-index:500;background:rgba(19,32,26,.82);color:#fff;border-radius:12px;padding:5px 8px;font-size:12px;display:flex;align-items:center;gap:5px;pointer-events:none}
 .wind svg{width:22px;height:22px}
@@ -217,6 +224,7 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
     <div class="maptools" id="mapTools"></div>
     <div class="wind" id="windBox" hidden><svg viewBox="0 0 24 24" id="windArrow"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="#F2C230"/></svg><span id="windTxt"></span></div>
     <div class="mapbtns">
+      <button id="btnFlow" aria-label="지형 흐름 화살표 보기">흐름</button>
       <button id="btnArcs" aria-label="거리원 보기">원</button>
       <button id="btnLocate" aria-label="내 위치로">나</button>
       <button id="btnFit" aria-label="홀 전체 보기">홀</button>
@@ -272,9 +280,10 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
       <div class="card" id="briefCard">
         <div class="row" style="gap:6px;align-items:center">
           <h2 style="margin:0;flex:1">브리핑</h2>
-          <button class="seg" id="bHere">지금 위치</button><button class="seg on" id="bHole">이 홀</button><button class="seg" id="bCourse">골프장 전체</button>
+          <button class="seg" id="bHere">지금 위치</button><button class="seg on" id="bHole">이 홀</button><button class="seg" id="bCourse">골프장 전체</button><button class="seg" id="bTerrain">지형</button>
         </div>
         <div class="say" id="briefTxt" style="margin-top:8px;white-space:pre-line"></div>
+        <div id="terrainBox" hidden style="margin-top:8px"><div class="label">홀 높낮이 단면 (티 → 그린)</div><svg id="profSvg" viewBox="0 0 340 130" role="img" aria-label="홀 높낮이 단면 그림" style="width:100%;height:auto;display:block"></svg></div>
         <div class="row" style="margin-top:8px">
           <button class="btn flag sm" id="btnBriefSpeak">브리핑 듣기</button>
           <button class="btn sm" id="btnPlanShow" hidden>추천 지점 지도에 보기</button>
@@ -664,7 +673,7 @@ function switchCourse(id){
   });
   syncSettings(); update(); renderCourseList();
   const c = catOf(id); if(c) map.fitBounds([[c.b[0],c.b[1]],[c.b[2],c.b[3]]]); else fitHole();
-  ensureElev();
+  demGrid = null; ensureElev();
 }
 let region = "all";
 function renderCourseList(){
@@ -792,6 +801,14 @@ const elevCap = (diff, d)=>{ const m = Math.min(20, Math.max(3, d*0.2)); return 
 async function ensureElev(){
   const h = hole(); if(h.green) ensureSlope(h);
   try{
+    if(await demEnsure([me, h.green, h.tee])){
+      if(h.green){ const g = demSmooth(h.green); if(g!=null) h.gElev = g; }
+      if(h.tee){ const t = demSmooth(h.tee); if(t!=null) h.tElev = t; }
+      if(me){ const m = demSmooth(me); if(m!=null){ meElev = m; meElevAt = me.slice(); } }
+      save(); update(false); return;
+    }
+  }catch(err){}
+  try{
     if(h.green && h.gElev==null){ const [e] = await elevSmooth([h.green]); h.gElev = e; save(); }
     if(me && (!meElevAt || dist(meElevAt, me) > 15)){ const [e] = await elevSmooth([me]); meElev = e; meElevAt = me.slice(); }
     update(false);
@@ -910,6 +927,13 @@ function draw(){
       }
     }
   }
+  if(flowOn) for(const f of flowArrows()){
+    if(f.g.pct < 3) continue;
+    const len = Math.min(f.green ? 5 : 16, (f.green ? 1.5 : 5) + f.g.pct * (f.green ? 0.6 : 1.2)), tip = offset(f.q, f.g.fall, len);
+    const col = f.g.pct >= 12 ? "#FF9F45" : "#7FD3FF";
+    L.polyline([f.q, tip], { color:col, weight:f.green ? 2 : 2.5, opacity:.95, interactive:false }).addTo(layer);
+    L.polyline([offset(tip, f.g.fall+150, len*0.35), tip, offset(tip, f.g.fall-150, len*0.35)], { color:col, weight:f.green ? 2 : 2.5, opacity:.95, interactive:false }).addTo(layer);
+  }
   if(me){
     L.marker(me,{icon:icon("mk-me"),zIndexOffset:1000}).addTo(layer);
     if(meAcc && meAcc>6 && !simulated) L.circle(me,{radius:meAcc,color:"#2F80ED",weight:1,fillOpacity:.1}).addTo(layer);
@@ -1023,7 +1047,8 @@ function update(redraw=true){
   renderScore(); renderBrief(); rmRender();
   if(redraw) draw();
 }
-function sideOf(p, from, green){ const a = angDiff(bearing(from,p), bearing(from,green)); return a>8 ? "오른쪽 " : a<-8 ? "왼쪽 " : "정면 "; }
+function lateralOf(p, from, to){ const d = dist(from,p), a = rad(angDiff(bearing(from,p), bearing(from,to))); return { along:d*Math.cos(a), off:d*Math.sin(a) }; } // off: 오른쪽 +
+function sideOf(p, from, green){ const o = lateralOf(p, from, green).off; return o > 10 ? "오른쪽 " : o < -10 ? "왼쪽 " : "정면 "; }
 function windName(wd){ return ["북","북동","동","남동","남","남서","서","북서"][Math.round(wd/45)%8]+"풍"; }
 
 /* 캐디 한마디 (키 없이도 동작) */
@@ -1142,6 +1167,186 @@ function autoGreen(){
   ensureElev(); update();
 }
 
+
+/* ================= 지형 =================
+   ① 골프장별 지형 파일 dem/<id>.json: Copernicus DEM 30m(2011~2015 측정, 골프장 공사 뒤 지형) — 미리 잘라 둠
+   ② 없으면(직접 추가한 골프장) 아마존 공개 SRTM 타일(2000년 측정)
+   30m 간격이라 그린 하나·공이 놓인 자리의 기울기는 못 잼 → 넓은 지형(홀 높낮이, 산세)에만 씀 */
+let demGrid = null;
+async function demGridLoad(){
+  const id = S.courseId; if(demGrid && demGrid.id===id) return demGrid;
+  const g = { id, none:true }; demGrid = g;
+  try{
+    const r = await fetch(`dem/${id}.json`); if(!r.ok) throw 0; const j = await r.json();
+    const bin = atob(j.d), u8 = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+    Object.assign(g, j, { a:new Int16Array(u8.buffer), none:false }); delete g.d;
+  }catch(e){}
+  return g;
+}
+function gridAt(p){
+  const g = demGrid; if(!g || g.none || g.id!==S.courseId) return undefined;
+  const fy = (g.la0 - p[0]) / g.dla, fx = (p[1] - g.ln0) / g.dln, x0 = Math.floor(fx), y0 = Math.floor(fy);
+  if(x0 < 0 || y0 < 0 || x0 >= g.w-1 || y0 >= g.h-1) return undefined;
+  const v = (x,y)=>g.a[y*g.w + x]/10, tx = fx - x0, ty = fy - y0;
+  return (v(x0,y0)*(1-tx) + v(x0+1,y0)*tx)*(1-ty) + (v(x0,y0+1)*(1-tx) + v(x0+1,y0+1)*tx)*ty;
+}
+const DEM_Z = 15, demTiles = new Map();
+function demTileXY(lat, lng){ const n = 2**DEM_Z; return [ (lng+180)/360*n, (1-Math.log(Math.tan(rad(lat))+1/Math.cos(rad(lat)))/Math.PI)/2*n ]; }
+async function demLoad(tx, ty){
+  const k = tx + "/" + ty, have = demTiles.get(k);
+  if(have instanceof Float32Array) return have; if(have) return have;
+  const pr = (async()=>{ try{
+    const r = await fetch(`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${DEM_Z}/${tx}/${ty}.png`); if(!r.ok) return null;
+    const bmp = await createImageBitmap(await r.blob());
+    const cv = document.createElement("canvas"); cv.width = 256; cv.height = 256;
+    const cx = cv.getContext("2d", { willReadFrequently:true }); cx.drawImage(bmp, 0, 0);
+    const d = cx.getImageData(0, 0, 256, 256).data, e = new Float32Array(65536);
+    for(let i=0;i<65536;i++) e[i] = d[i*4]*256 + d[i*4+1] + d[i*4+2]/256 - 32768;
+    return e; }catch(err){ return null; } })();
+  demTiles.set(k, pr); const v = await pr; if(v) demTiles.set(k, v); else { demTiles.delete(k); } return v;
+}
+async function demEnsure(pts){
+  await demGridLoad();
+  if(pts.filter(Boolean).every(p=>gridAt(p)!==undefined)) return true;
+  const need = new Set();
+  for(const p of pts){ if(!p) continue; for(const q of [p, offset(p,0,60), offset(p,90,60), offset(p,180,60), offset(p,270,60)]){ const [x,y] = demTileXY(q[0], q[1]); need.add(Math.floor(x) + "/" + Math.floor(y)); } }
+  if(!need.size) return false;
+  await Promise.all([...need].map(k=>{ const [x,y] = k.split("/").map(Number); return demLoad(x, y); }));
+  return [...need].every(k=>demTiles.get(k) instanceof Float32Array);
+}
+function demPx(gx, gy){ const tx = Math.floor(gx/256), ty = Math.floor(gy/256), t = demTiles.get(tx + "/" + ty); return t instanceof Float32Array ? t[(gy - ty*256)*256 + (gx - tx*256)] : null; }
+function demAt(p){
+  if(!p) return null; const gv = gridAt(p); if(gv!==undefined) return gv; const [x,y] = demTileXY(p[0], p[1]); const gx = x*256 - 0.5, gy = y*256 - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+  const a = demPx(x0,y0), b = demPx(x0+1,y0), c = demPx(x0,y0+1), d = demPx(x0+1,y0+1); if(a==null || b==null || c==null || d==null) return null;
+  return (a*(1-fx) + b*fx)*(1-fy) + (c*(1-fx) + d*fx)*fy;
+}
+function demSmooth(p){ const v = [p, offset(p,0,8), offset(p,90,8), offset(p,180,8), offset(p,270,8)].map(demAt); return v.some(x=>x==null) ? null : (v[0]*2 + v[1] + v[2] + v[3] + v[4]) / 6; }
+/* 기울기: 동서·남북 ±s미터 높이 차 → 낮아지는 방향(fall)과 퍼센트 */
+function demGrad(p, s){
+  s = s || 12; const n = demAt(offset(p,0,s)), so = demAt(offset(p,180,s)), e = demAt(offset(p,90,s)), w = demAt(offset(p,270,s));
+  if(n==null || so==null || e==null || w==null) return null;
+  const gy = (n - so)/(2*s), gx = (e - w)/(2*s);
+  return { gx, gy, pct:Math.hypot(gx, gy)*100, fall:(Math.atan2(-gx, -gy)*180/Math.PI + 360) % 360 };
+}
+/* brg 방향으로 본 오르막(+)%, 오른쪽이 높으면 rightUp(+)% */
+function slopeAlong(gr, brg){ const b = rad(brg); return { up:(gr.gx*Math.sin(b) + gr.gy*Math.cos(b))*100, rightUp:(gr.gx*Math.cos(b) - gr.gy*Math.sin(b))*100 }; }
+function landTilt(P, brg){ // 반경 40m 넓은 산세 기준
+  const gr = demGrad(P, 40); if(!gr) return ""; const s = slopeAlong(gr, brg), t = [];
+  if(Math.abs(s.rightUp) >= 6) t.push(`떨어지는 곳 주변 지형이 ${s.rightUp>0 ? "왼쪽" : "오른쪽"}으로 낮아 공이 그쪽으로 흐르기 쉬워요`);
+  if(s.up >= 6) t.push("오르막 지형이라 덜 굴러요"); else if(s.up <= -6) t.push("내리막 지형이라 더 굴러요");
+  return t.length ? t.join(", ") + "(산세 기준)." : "";
+}
+/* 골프장 경계선(공개 지도)까지 옆 거리: 경계 밖은 보통 OB */
+function edgeHits(P, brg){
+  const c = catOf(S.courseId); if(!c || !c.edge || c.edge.length < 4) return null;
+  const k = Math.cos(rad(P[0])) * 111320, E = c.edge, b = rad(brg);
+  const dx = Math.sin(b), dy = Math.cos(b); let best = null, cnt = 0;
+  for(let i=0;i<E.length-1;i++){
+    const x1 = (E[i][1]-P[1])*k, y1 = (E[i][0]-P[0])*110540, x2 = (E[i+1][1]-P[1])*k, y2 = (E[i+1][0]-P[0])*110540;
+    const ex = x2-x1, ey = y2-y1, den = dx*ey - dy*ex; if(Math.abs(den) < 1e-9) continue;
+    const t = (x1*ey - y1*ex)/den, u = (x1*dy - y1*dx)/den;
+    if(t > 0 && u >= 0 && u <= 1){ cnt++; if(best==null || t < best) best = t; }
+  }
+  return { best, inside: cnt % 2 === 1 };
+}
+function edgeDist(P, brg, side){ const r = edgeHits(P, brg + 90*side); return r && r.inside ? r.best : null; }
+/* 2. 떨어지는 구간(±30m) 좌우 정리와 겨냥 */
+function landingZone(from, brg, carry, clubName){
+  const h = hole(); if(!from) return null; const P = offset(from, brg, carry), lo = carry - 30, hi = carry + 30;
+  const left = [], right = [], center = [];
+  for(const z of hazardsFor(h)){
+    if(z.type==="목표 지점") continue;
+    const d = dist(from, z.p), a = rad(angDiff(bearing(from, z.p), brg)), along = d*Math.cos(a), off = d*Math.sin(a);
+    if(along < lo || along > hi || Math.abs(off) > 60) continue;
+    if(Math.abs(off) < 10) center.push({ type:z.type, along }); else (off > 0 ? right : left).push({ type:z.type, off:Math.abs(off) });
+  }
+  for(const sd of [-1, 1]){ const e = edgeDist(P, brg, sd); if(e!=null && e <= 70) (sd > 0 ? right : left).push({ type:"코스 경계(OB 가능)", off:e }); }
+  const near = a => a.sort((x,y)=>x.off - y.off)[0] || null; const L = near(left), Rt = near(right);
+  const desc = [];
+  if(L) desc.push(`왼쪽 ${Math.round(L.off)}미터 ${L.type}`);
+  if(Rt) desc.push(`오른쪽 ${Math.round(Rt.off)}미터 ${Rt.type}`);
+  if(center.length) desc.push(`가운데 ${Math.round(center[0].along)}미터 ${center[0].type}`);
+  let text = `${clubName} 떨어지는 ${Math.round(Math.max(0, lo))}~${Math.round(hi)}미터 구간: ` + (desc.length ? desc.join(", ") : "좌우에 표시된 위험은 없어요");
+  const wt = t => /OB|워터|경계/.test(t) ? 2 : 1; let aim = 0;
+  if(L && Rt){ text += `, 폭 ${Math.round(L.off + Rt.off)}미터`; aim = (Rt.off - L.off)/2 + (wt(L.type) - wt(Rt.type))*4; }
+  else if(L && L.off < 35) aim = Math.min(15, (35 - L.off)/2 + (wt(L.type) - 1)*4);
+  else if(Rt && Rt.off < 35) aim = -Math.min(15, (35 - Rt.off)/2 + (wt(Rt.type) - 1)*4);
+  aim = Math.round(aim);
+  text += Math.abs(aim) >= 4 ? `. 가운데보다 ${Math.abs(aim)}미터 ${aim > 0 ? "오른쪽" : "왼쪽"}을 보세요.` : desc.length ? ". 가운데를 보세요." : ".";
+  if(center.length && /벙커|워터/.test(center[0].type)) text += ` 가운데 ${center[0].type}를 넘기려면 ${Math.round(center[0].along + 15)}미터 날려야 해요.`;
+  const lt = landTilt(P, brg); if(lt) text += " " + lt;
+  return { text, aim, P, L, R:Rt };
+}
+/* 홀 높낮이 단면: 티(없으면 나) → 꺾이는 곳 → 그린, 10m마다 */
+function holeProfile(h){
+  const start = h.tee || me; if(!start || !h.green) return null;
+  const path = [start, ...(h.tee ? (h.path||[]) : []), h.green]; const pts = []; let acc = 0;
+  for(let i=1;i<path.length;i++){
+    const a = path[i-1], b = path[i], L = dist(a, b), br = bearing(a, b);
+    for(let s0 = (i===1 ? 0 : 10); s0 <= L; s0 += 10){ const q = offset(a, br, s0); const e = demAt(q); if(e==null) return null; pts.push({ s:acc + s0, e, p:q }); }
+    acc += L;
+  }
+  const ge = demAt(h.green); if(ge!=null) pts.push({ s:acc, e:ge, p:h.green });
+  return { pts, L:acc };
+}
+function profileText(pr){
+  const out = [], a = pr.pts, e0 = a[0].e, eN = a[a.length-1].e, d = eN - e0;
+  out.push(`${h0Label()} 높이 ${Math.round(e0)}미터, 그린 ${Math.round(eN)}미터로 그린이 ${Math.abs(Math.round(d))}미터 ${d >= 0 ? "높아요(오르막 홀)" : "낮아요(내리막 홀)"}.`);
+  let best = null; // 50m 구간 중 가장 가파른 곳
+  for(let i=0;i<a.length;i++){ const j = a.findIndex(x=>x.s >= a[i].s + 50); if(j<0) break; const g = (a[j].e - a[i].e)/(a[j].s - a[i].s)*100; if(!best || Math.abs(g) > Math.abs(best.g)) best = { g, s:a[i].s, t:a[j].s }; }
+  if(best && Math.abs(best.g) >= 3) out.push(`가장 가파른 곳은 ${Math.round(best.s)}~${Math.round(best.t)}미터 구간 ${best.g > 0 ? "오르막" : "내리막"} ${Math.round(Math.abs(best.g))}%예요.`);
+  const lo = a.reduce((m,x)=>x.e < m.e ? x : m), hi = a.reduce((m,x)=>x.e > m.e ? x : m);
+  if(lo.s > 30 && lo.s < pr.L - 30 && Math.min(e0, eN) - lo.e >= 3) out.push(`${Math.round(lo.s)}미터쯤이 가장 낮은 골짜기예요(${Math.round(Math.min(e0,eN) - lo.e)}미터 아래).`);
+  if(hi.s > 30 && hi.s < pr.L - 30 && hi.e - Math.max(e0, eN) >= 3) out.push(`${Math.round(hi.s)}미터쯤이 가장 높은 언덕이라 그 너머가 안 보일 수 있어요.`);
+  return out;
+}
+const h0Label = ()=> hole().tee ? "티" : "지금 자리";
+function terrainBrief(){
+  const h = hole(); if(!h.green) return "그린 위치가 있어야 지형을 알려 드릴 수 있어요.";
+  const parts = []; const pr = holeProfile(h);
+  if(!pr) return demBusy ? "지형 자료를 불러오는 중이에요…" : "지형 자료를 받지 못했어요. 전파를 확인한 뒤 다시 눌러 주세요.";
+  parts.push(`${holeLabel(h)} 지형.`); parts.push(...profileText(pr));
+  if(h.tee && h.par >= 4){ const bag = bagSorted(); if(bag[0]){ const tb = bearing(h.tee, (h.path && h.path[0]) || h.green); const lt = landTilt(offset(h.tee, tb, bag[0].carry), tb); if(lt) parts.push(`티샷 ${lt}`); } }
+  const si = slopeInfo(h); if(si && si.side) parts.push(si.text);
+  parts.push("지형 자료가 30미터 간격이라 홀 높낮이와 주변 산세 같은 큰 흐름만 알려 드려요. 그린의 굴곡과 공이 놓인 자리의 기울기는 직접 보시고, 그린에서 본 낮은 쪽은 '낮은 쪽 표시'로 남겨 주세요.");
+  return parts.filter(Boolean).join(" ");
+}
+function drawProfile(){
+  const svg = $("profSvg"); svg.innerHTML = ""; const h = hole(); const pr = h.green ? holeProfile(h) : null; if(!pr) return;
+  const W = 340, H = 130, pl = 34, pr2 = 8, pt = 10, pb = 22, a = pr.pts;
+  let mn = Math.min(...a.map(x=>x.e)), mx = Math.max(...a.map(x=>x.e)); if(mx - mn < 10){ const m = (mx + mn)/2; mn = m - 5; mx = m + 5; }
+  const X = s => pl + s / pr.L * (W - pl - pr2), Y = e => pt + (mx - e) / (mx - mn) * (H - pt - pb);
+  const NS = "http://www.w3.org/2000/svg", el = (t, at)=>{ const n = document.createElementNS(NS, t); for(const k in at) n.setAttribute(k, at[k]); svg.appendChild(n); return n; };
+  for(const v of [mn, (mn+mx)/2, mx]){ el("line", { x1:pl, x2:W-pr2, y1:Y(v), y2:Y(v), class:"gd" }); el("text", { x:2, y:Y(v)+4 }).textContent = `${Math.round(v)}m`; }
+  const line = a.map(x=>`${X(x.s).toFixed(1)},${Y(x.e).toFixed(1)}`).join(" ");
+  el("polygon", { points:`${X(0)},${H-pb} ${line} ${X(pr.L)},${H-pb}`, class:"ar" });
+  el("polyline", { points:line, class:"ln" });
+  el("text", { x:pl, y:H-6 }).textContent = h.tee ? "티" : "나";
+  el("text", { x:W-pr2-24, y:H-6 }).textContent = "그린";
+  el("text", { x:(W+pl)/2-14, y:H-6 }).textContent = `${Math.round(pr.L)}m`;
+  if(h.tee && h.par >= 4){ const bag = bagSorted(); if(bag[0] && bag[0].carry < pr.L){ const x = X(bag[0].carry); el("line", { x1:x, x2:x, y1:pt, y2:H-pb, class:"lz" }); el("text", { x:x+3, y:pt+10 }).textContent = bag[0].name; } }
+  if(me && h.tee){ let bi = 0, bd = 1e9; a.forEach((q,i)=>{ const d = dist(q.p, me); if(d < bd){ bd = d; bi = i; } }); if(bd < 60) el("circle", { cx:X(a[bi].s), cy:Y(a[bi].e), r:5, class:"me" }); }
+  el("circle", { cx:X(pr.L), cy:Y(a[a.length-1].e), r:5, class:"gr" });
+}
+/* 지도 위 흐름 화살표: 그린(6m 간격)과 홀 길(25m 간격)에서 낮아지는 쪽으로 */
+let flowOn = false, demBusy = false;
+function flowArrows(){
+  const h = hole(); const out = []; if(!h.green) return out;
+  const r = (h.depth||28)/2;
+  const start = h.tee || me;
+  if(start){ const path = [start, ...(h.tee ? (h.path||[]) : []), h.green];
+    for(let i=1;i<path.length;i++){ const a0 = path[i-1], b0 = path[i], L = dist(a0, b0), br = bearing(a0, b0);
+      for(let s0 = 0; s0 < L - r - 10; s0 += 30) for(const side of [-30, 0, 30]){ const q = offset(offset(a0, br, s0), br + 90, side); const g = demGrad(q, 30); if(g) out.push({ q, g }); } } }
+  return out;
+}
+async function demForHole(){
+  const h = hole(); const pts = [h.green, h.tee, me, ...(h.path||[])].filter(Boolean);
+  if(h.tee && h.green){ const L = dist(h.tee, h.green), br = bearing(h.tee, h.green); for(let s0=100; s0<L; s0+=100) pts.push(offset(h.tee, br, s0)); }
+  demBusy = true; try{ await demEnsure(pts); } finally { demBusy = false; }
+}
+$("btnFlow").onclick = async ()=>{ flowOn = !flowOn; $("btnFlow").classList.toggle("on", flowOn); if(flowOn){ await demForHole(); toast("화살표 = 땅이 낮아지는 쪽(넓은 산세). 주황색은 가파른 곳이에요"); } draw(); };
+$("bTerrain").onclick = async ()=>{ briefMode = "terrain"; renderBrief(); await demForHole(); renderBrief(); };
+
 /* ================= 브리핑 (골프장 전체 · 홀별) ================= */
 let briefMode = "hole";
 const PAR_BASE = {3:150, 4:340, 5:460, 6:540};
@@ -1157,7 +1362,7 @@ function dogleg(h){
 }
 function hazOnHole(h){
   if(!h.tee || !h.green) return [];
-  return hazardsFor(h).filter(z=>z.type!=="목표 지점").map(z=>({ z, d:dist(h.tee,z.p), g:dist(z.p,h.green), side:sideOf(z.p,h.tee,h.green).trim() })).sort((a,b)=>a.d-b.d);
+  return hazardsFor(h).filter(z=>z.type!=="목표 지점").map(z=>({ z, d:dist(h.tee,z.p), g:dist(z.p,h.green), side:sideOf(z.p,h.tee,h.green).trim(), off:Math.abs(lateralOf(z.p,h.tee,h.green).off) })).sort((a,b)=>a.d-b.d);
 }
 function holeElevDiff(h){ return h.tElev!=null && h.gElev!=null ? h.gElev - h.tElev : null; }
 async function ensureHoleElevs(holes){
@@ -1193,9 +1398,9 @@ function holeBrief(h){
     parts.push(hw ? `지금 바람은 ${w.head>0?"맞바람":"뒷바람"} ${Math.abs(w.head).toFixed(1)}미터예요.` : `지금 바람은 ${w.cross>0?"오른쪽":"왼쪽"}에서 부는 옆바람 ${Math.abs(w.cross).toFixed(1)}미터예요.`);
   }
   const hz = hazOnHole(h);
-  const landing = hz.filter(x=>x.g > 40).slice(0,3);
+  const landing = hz.filter(x=>x.g > 40).slice(0,4);
   const nearG = hz.filter(x=>x.g <= 40);
-  if(landing.length) parts.push("조심할 곳: " + landing.map(x=>`티에서 ${Math.round(x.d)}미터 ${x.side} ${x.z.type}`).join(", ") + ".");
+  if(landing.length) parts.push("조심할 곳: " + landing.map(x=>`티에서 ${Math.round(x.d)}미터 ${x.side}${x.side!=="정면" ? " " + Math.round(x.off) + "미터" : ""} ${x.z.type}`).join(", ") + ".");
   const si = slopeInfo(h, h.tee || null); if(si) parts.push(si.text);
   if(nearG.length) parts.push(`그린 주변에 ${[...new Set(nearG.map(x=>x.z.type))].join("·")} ${nearG.length}개가 있어요.`);
   // 공략
@@ -1206,7 +1411,7 @@ function holeBrief(h){
     if(pk) parts.push(`공략: 실제로는 ${Math.round(adj(L))}미터 보시고 ${pk.club.name}. 그린 깊이 ${h.depth||28}미터${nearG.length?", 짧거나 길면 해저드라 그린 가운데를 보세요":""}.`);
   } else if(bag.length){
     const drv = bag[0]; let tee = drv; let why = "";
-    const trap = landing.find(x=>x.d > drv.carry-25 && x.d < drv.carry+15);
+    const trap = landing.find(x=>x.side==="정면" && x.d > drv.carry-25 && x.d < drv.carry+15); // 한쪽 옆 위험은 끊지 않고 반대쪽을 보게 함
     if(trap){ const safe = bag.find(c=>c.carry <= trap.d-15); if(safe){ tee = safe; why = `${trap.side} ${trap.z.type} 앞에서 끊어`; } }
     if(dg && dg.d < tee.carry - 10){ const safe = bag.find(c=>c.carry <= dg.d+5); if(safe && safe!==tee){ tee = safe; why = "꺾이는 곳까지만 보내"; } }
     const rest = Math.max(0, L - tee.carry);
@@ -1215,6 +1420,7 @@ function holeBrief(h){
     if(h.par===4){ const pk = pickClub(adj(rest), true); if(pk && rest>20) plan += fw && adj(rest) > fw.carry+10 ? ` 두 번째로 그린까지는 멀어요. ${fw.name}${ro(fw.name)} 최대한 보내거나 편한 거리로 끊어 가세요.` : ` 두 번째는 ${pk.club.name}.`; }
     else { const lay = rest - 100; if(lay > 30){ const pk = pickClub(lay, true); plan += ` 두 번째는 ${pk?pk.club.name+ro(pk.club.name):"편한 클럽으로"} ${Math.round(lay)}미터 보내서 100미터 남기면 세 번째가 편해요.`; } else { const pk = pickClub(adj(rest), true); if(pk) plan += ` 투온 노린다면 ${pk.club.name}.`; } }
     parts.push(plan);
+    const tb = bearing(h.tee, (h.path && h.path[0]) || h.green); const lz = landingZone(h.tee, tb, tee.carry, tee.name); if(lz) parts.push(lz.text);
   }
   const pv = S.round.pins[S.course.holes.indexOf(h)]; if(pv==="f") parts.push("오늘 앞핀이에요."); else if(pv==="b") parts.push("오늘 뒤핀이에요.");
   const d = holeDifficulty(h); if(d!=null) parts.push(d>3 ? "어려운 홀이니 보기로 만족해도 좋아요." : d<0 ? "비교적 쉬운 홀, 파 노려 볼 만해요." : "");
@@ -1300,7 +1506,7 @@ function autoPlan(from){
   if(best.off) text += ` 해저드를 피해 ${best.off>0 ? "오른쪽" : "왼쪽"}으로 ${Math.abs(best.off)}미터 비켜 보세요.`;
   if(best.left >= 2) text += " 그래도 한 번 더 끊어 가야 하는 거리예요.";
   if(best.pen >= 100) text += " 떨어지는 자리 근처에 해저드가 있으니 조심하세요.";
-  return { direct:false, club:best.club, P:best.P, rest:best.rest, text };
+  return { direct:false, club:best.club, P:best.P, rest:best.rest, text, dir, reach:best.reach };
 }
 function targetBrief(T){
   const h = hole(); const from = me || h.tee; const parts = [];
@@ -1430,7 +1636,13 @@ function hereBrief(){
   parts.push(`${holeLabel(h)} 파${h.par}, ${where}.`);
   if(dG < r + 3){ // 그린 위: 핀 거리와 경사만
     if(g.pin) parts.push(`핀까지 ${Math.round(dist(me, aim))}미터.`);
-    const si = slopeInfo(h, null); if(si) parts.push(si.text);
+    const si = slopeInfo(h, null), pd = dist(me, aim);
+    if(si && si.fall!=null && g.pin && pd > 1.5){
+      const rel = angDiff(si.fall, bearing(me, aim)), src = h.slopeUser!=null ? "직접 표시한 낮은 쪽" : "주변 산세";
+      const ud = Math.abs(rel) <= 50 ? "내리막 퍼트예요. 세게 치지 마세요" : Math.abs(rel) >= 130 ? "오르막 퍼트예요. 과감하게 치세요" : "";
+      const br = Math.abs(rel) > 20 && Math.abs(rel) < 160 ? (rel > 0 ? "공이 오른쪽으로 휘기 쉬워요. 컵 왼쪽을 보세요" : "공이 왼쪽으로 휘기 쉬워요. 컵 오른쪽을 보세요") : "";
+      parts.push(`${src} 기준으로 ` + [ud, br].filter(Boolean).join(". ") + ".");
+    } else if(si) parts.push(si.text);
     return parts.join(" ");
   }
   const ap = approachPlan();
@@ -1451,7 +1663,7 @@ function hereBrief(){
   const bag = bagSorted(), longest = bag[0];
   if(longest && pl.plays > longest.carry + 15 && h.par >= 4){
     const plan = autoPlan(me);
-    if(plan && !plan.direct) parts.push("한 번에 그린까지는 멀어요. " + plan.text);
+    if(plan && !plan.direct){ parts.push("한 번에 그린까지는 멀어요. " + plan.text); const lz = landingZone(me, plan.dir, plan.reach, plan.club.name); if(lz) parts.push(lz.text); }
     else { const c = onT ? longest : (bag.find(x=>!/드라이버/.test(x.name)) || longest);
       parts.push(`한 번에 그린까지는 멀어요. ${c.name}${ro(c.name)} 치면 약 ${Math.max(0, Math.round(pl.d - c.carry))}미터 남아요.`); }
   } else { const pk = pickClub(pl.plays, !onT); if(pk){ parts.push(`추천 클럽은 ${pk.club.name}.`); if(pk.note) parts.push(pk.note + "."); } }
@@ -1472,12 +1684,12 @@ function hereBrief(){
   const line = bearing(me, aim), ahead = [], around = [];
   for(const z of hazardsFor(h)){
     if(z.type==="목표 지점") continue;
-    const d = dist(me, z.p), a = angDiff(bearing(me, z.p), line);
     if(dist(z.p, h.green) <= r + 25){ around.push(`${greenSide(z.p, h)} ${z.type}`); continue; }
-    if(d > 15 && d < dG && Math.abs(a) < 35) ahead.push({ z, d, side: a > 8 ? "오른쪽" : a < -8 ? "왼쪽" : "정면" });
+    const lt = lateralOf(z.p, me, aim);
+    if(lt.along > 15 && lt.along < dG && Math.abs(lt.off) <= 60) ahead.push({ z, d:lt.along, off:Math.abs(lt.off), side: lt.off > 10 ? "오른쪽" : lt.off < -10 ? "왼쪽" : "정면" });
   }
   ahead.sort((x,y)=>x.d - y.d);
-  if(ahead.length) parts.push("앞에 조심할 곳: " + ahead.slice(0,3).map(x=>`${Math.round(x.d)}미터 ${x.side} ${x.z.type}` + (x.side==="정면" && /벙커|워터/.test(x.z.type) ? `, 넘기려면 ${Math.round(x.d + 15)}미터` : "")).join(". ") + ".");
+  if(ahead.length) parts.push("앞에 조심할 곳: " + ahead.slice(0,4).map(x=>x.side==="정면" ? `${Math.round(x.d)}미터 정면 ${x.z.type}` + (/벙커|워터/.test(x.z.type) ? `, 넘기려면 ${Math.round(x.d + 15)}미터` : "") : `${Math.round(x.d)}미터 지점 ${x.side} ${Math.round(x.off)}미터 ${x.z.type}`).join(". ") + ".");
   else parts.push("앞쪽에 표시된 해저드는 없어요.");
   // 앞으로 꺾이는 곳
   const path = holePath(h);
@@ -1495,9 +1707,10 @@ function hereBrief(){
   parts.push(mental());
   return parts.filter(Boolean).join(" ");
 }
-function briefText(){ return briefMode==="here" ? hereBrief() : briefMode==="hole" ? holeBrief(hole()) : courseBrief(); }
+function briefText(){ return briefMode==="terrain" ? terrainBrief() : briefMode==="here" ? hereBrief() : briefMode==="hole" ? holeBrief(hole()) : courseBrief(); }
 function renderBrief(){
-  $("bHere").classList.toggle("on", briefMode==="here"); $("bHole").classList.toggle("on", briefMode==="hole"); $("bCourse").classList.toggle("on", briefMode==="course");
+  $("bHere").classList.toggle("on", briefMode==="here"); $("bTerrain").classList.toggle("on", briefMode==="terrain");
+  $("terrainBox").hidden = briefMode!=="terrain"; if(briefMode==="terrain") drawProfile(); $("bHole").classList.toggle("on", briefMode==="hole"); $("bCourse").classList.toggle("on", briefMode==="course");
   $("briefTxt").textContent = briefText();
   const pf = me || hole().tee; const plan = briefMode==="here" && pf && hole().green ? autoPlan(pf) : null;
   $("btnPlanShow").hidden = !(plan && !plan.direct);
@@ -1984,7 +2197,9 @@ $("btnOffline").onclick = async ()=>{
     await Promise.all(urls.slice(i,i+8).map(u=>fetch(u,{mode:"no-cors"}).catch(()=>{})));
     el.textContent = `지도 저장 중 ${Math.min(urls.length,i+8)}/${urls.length}`;
   }
-  el.textContent = `${S.course.name} 주변 지도 ${urls.length}장을 저장했어요.`;
+  const dz = []; { const [x1,y1] = demTileXY(box[0], box[1]), [x2,y2] = demTileXY(box[2], box[3]); for(let x=Math.floor(x1);x<=Math.floor(x2);x++) for(let y=Math.floor(y1);y<=Math.floor(y2);y++) dz.push(`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${DEM_Z}/${x}/${y}.png`); }
+  await Promise.all(dz.map(u=>fetch(u).catch(()=>{})));
+  el.textContent = `${S.course.name} 주변 지도 ${urls.length}장과 지형 자료 ${dz.length}장을 저장했어요.`;
 };
 
 /* ================= AI 캐디 (Claude) ================= */
@@ -2040,6 +2255,7 @@ function localAnswer(q){
 async function ask(q){
   q = q.trim(); if(!q) return;
   addMsg("me", q); $("askInput").value = "";
+  if(/지형|흐름|높낮이/.test(q)){ await demForHole(); const a = terrainBrief(); addMsg("ai", a); speak(a); return; }
   if(/브리핑|코스 정보|여기 (어때|정보)|어디쯤|공략|끊어|어프로치/.test(q)){ const a = hereBrief(); addMsg("ai", a); speak(a); return; }
   if(!S.set.key){ const a = localAnswer(q); addMsg("ai", a); speak(a); return; }
   const bubble = addMsg("ai", "생각 중…");
@@ -2355,7 +2571,7 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>setTab(b.data
 function goHole(i){
   const before = S.cur;
   S.cur = Math.max(0, Math.min(S.course.holes.length-1, i)); target = null; $("shotInfo").textContent=""; scHide(); save();
-  briefMode = "hole"; update(); fitHole(); ensureElev();
+  briefMode = "hole"; update(); fitHole(); ensureElev(); if(flowOn) demForHole().then(draw);
   ensureHoleElevs([hole()]).then(()=>{ if(S.set.brief && S.cur===before+1 && !hoState){ const a = wxAlerts(); speak(holeBrief(hole()) + (a[0] ? " " + a[0] + "." : "")); } });
 }
 $("prevHole").onclick = ()=>goHole(S.cur-1);

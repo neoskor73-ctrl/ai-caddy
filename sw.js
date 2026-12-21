@@ -8,7 +8,7 @@ self.addEventListener("activate", e => { e.waitUntil(self.clients.claim()); });
 self.addEventListener("fetch", e => {
   const url = e.request.url;
   if (e.request.method !== "GET") return;
-  if (url.includes("arcgisonline.com")) {           // 지도 조각: 저장본 먼저
+  if (url.includes("arcgisonline.com") || url.includes("elevation-tiles-prod")) { // 지도 조각·지형 자료: 저장본 먼저
     e.respondWith(caches.open(TILES).then(async c => {
       const hit = await c.match(e.request, { ignoreVary: true }); if (hit) return hit;
       const r = await fetch(e.request); c.put(e.request, r.clone()); return r;
