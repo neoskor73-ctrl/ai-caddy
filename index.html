@@ -805,7 +805,7 @@ async function ensureElev(){
       if(h.green){ const g = demSmooth(h.green); if(g!=null) h.gElev = g; }
       if(h.tee){ const t = demSmooth(h.tee); if(t!=null) h.tElev = t; }
       if(me){ const m = demSmooth(me); if(m!=null){ meElev = m; meElevAt = me.slice(); } }
-      save(); update(false); return;
+      save(); update(false); imgForHole(); return;
     }
   }catch(err){}
   try{
@@ -926,6 +926,14 @@ function draw(){
         L.marker(offset(g.c, b+18, r),{icon:L.divIcon({className:"",html:"",iconSize:[0,0]})}).addTo(layer).bindTooltip(`${r}`,{permanent:true,className:"lbl s",direction:"center"});
       }
     }
+  }
+  if(lastLZ && lastLZ.hole===S.cur && lastLZ.ow && !lastLZ.ow.blocked && (briefMode==="here" || briefMode==="hole") && tab==="play"){
+    const z = lastLZ, lo = z.ow.lo!=null ? z.ow.lo : -80, ro = z.ow.ro!=null ? z.ow.ro : 80;
+    const A = offset(z.P, z.brg+90, lo), B = offset(z.P, z.brg+90, ro);
+    L.polyline([A, B], { color:"#F2C230", weight:3, dashArray:"6 5", opacity:.95, interactive:false }).addTo(layer);
+    for(const q of [A, B]) L.circle(q, { radius:2, color:"#F2C230", weight:2, fillOpacity:1, interactive:false }).addTo(layer);
+    L.marker(offset(z.P, z.brg+90, (lo+ro)/2), { icon:L.divIcon({ className:"", html:"", iconSize:[0,0] }), interactive:false }).addTo(layer)
+      .bindTooltip(z.ow.width ? `트인 폭 ${Math.round(z.ow.width)}m` : "트인 폭 80m+", { permanent:true, direction:"top", className:"lbl s" });
   }
   if(flowOn) for(const f of flowArrows()){
     if(f.g.pct < 3) continue;
@@ -1251,6 +1259,64 @@ function edgeHits(P, brg){
 }
 function edgeDist(P, brg, side){ const r = edgeHits(P, brg + 90*side); return r && r.inside ? r.best : null; }
 /* 2. 떨어지는 구간(±30m) 좌우 정리와 겨냥 */
+
+/* ================= 위성 사진으로 나무 사이 트인 폭 재기 =================
+   위성 사진 밝기: 숲·그늘·물은 어둡고(약 40~80), 잔디는 중간(100~140), 모래는 밝음(190~).
+   떨어지는 곳에서 좌우로 2m마다 보며 어두운 곳이 6m 넘게 이어지면 숲(나무) 경계로 봄 */
+const IMG_Z = 18, imgTiles = new Map();
+function imgXY(p){ const n = 2**IMG_Z; return [ (p[1]+180)/360*n*256, (1-Math.log(Math.tan(rad(p[0]))+1/Math.cos(rad(p[0])))/Math.PI)/2*n*256 ]; }
+async function imgLoad(tx, ty){
+  const k = tx + "/" + ty, have = imgTiles.get(k); if(have) return have;
+  const pr = (async()=>{ try{
+    const r = await fetch(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${IMG_Z}/${ty}/${tx}`); if(!r.ok) return null;
+    const bmp = await createImageBitmap(await r.blob()); const cv = document.createElement("canvas"); cv.width = 256; cv.height = 256;
+    const cx = cv.getContext("2d", { willReadFrequently:true }); cx.drawImage(bmp, 0, 0); return cx.getImageData(0, 0, 256, 256).data;
+  }catch(err){ return null; } })();
+  imgTiles.set(k, pr); const v = await pr; if(v) imgTiles.set(k, v); else imgTiles.delete(k);
+  if(imgTiles.size > 120){ const first = imgTiles.keys().next().value; imgTiles.delete(first); }
+  return v;
+}
+async function imgEnsure(pts){
+  const need = new Set(); for(const q of pts){ if(!q) continue; const [x,y] = imgXY(q); need.add(Math.floor(x/256) + "/" + Math.floor(y/256)); }
+  await Promise.all([...need].map(k=>{ const [x,y] = k.split("/").map(Number); return imgLoad(x, y); }));
+}
+function lumAt(p){
+  const [gx, gy] = imgXY(p); let sum = 0, n = 0;
+  for(let dy=-1; dy<=1; dy++) for(let dx=-1; dx<=1; dx++){
+    const X = Math.floor(gx)+dx, Y = Math.floor(gy)+dy, tx = Math.floor(X/256), ty = Math.floor(Y/256), t = imgTiles.get(tx + "/" + ty);
+    if(!(t instanceof Uint8ClampedArray)) return null; const i = ((Y - ty*256)*256 + (X - tx*256))*4; sum += 0.3*t[i] + 0.59*t[i+1] + 0.11*t[i+2]; n++;
+  }
+  return sum / n;
+}
+const corridorPts = (P, brg)=>{ const a = []; for(let o=-80; o<=80; o+=20) a.push(offset(P, brg+90, o)); return a; };
+/* P에서 brg 방향 기준 좌우(왼쪽 -, 오른쪽 +)로 나무가 시작되는 곳. 못 찾으면 80m 넘게 트임 */
+function openWidth(P, brg){
+  const xs = []; for(let o=-80; o<=80; o+=2){ const L = lumAt(offset(P, brg+90, o)); if(L==null) return null; xs.push({ o, dark:L < 85 }); }
+  const tree = xs.map((x,i)=>x.dark && ((xs[i-1] && xs[i-1].dark) || (xs[i+1] && xs[i+1].dark)));
+  const mid = 40; let c = mid;
+  if(tree[c]){ c = null; for(let k=1;k<=20 && c==null;k++) for(const sg of [-1,1]){ const i = mid + sg*k; if(!tree[i]){ c = i; break; } } if(c==null) return { blocked:true }; }
+  const edge = dir=>{ let run = 0; for(let i=c; i>=0 && i<tree.length; i+=dir){ if(tree[i]){ if(++run >= 3) return xs[i - dir*2].o; } else run = 0; } return null; };
+  const lo = edge(-1), ro = edge(1);
+  return { lo, ro, width: lo!=null && ro!=null ? ro - lo : null, shift: lo!=null && ro!=null ? (lo + ro)/2 : 0 };
+}
+/* 홀 따라 30m마다 폭: 가장 좁은 곳 */
+function holeWidths(h){
+  const path = holePath(h); if(!path) return null; const out = []; let acc = 0;
+  for(let i=1;i<path.length;i++){ const a = path[i-1], b = path[i], L = dist(a,b), br = bearing(a,b);
+    for(let s0 = (i===1 ? 100 : 0); s0 < L; s0 += 30){ /* 티 앞 100m(티 박스 통로)는 빼고 */ if(acc + s0 > holeLen(h) - 50) break; const ow = openWidth(offset(a, br, s0), br); if(ow && ow.width) out.push({ s:acc + s0, w:ow.width }); }
+    acc += L; }
+  return out.length ? out : null;
+}
+async function imgForHole(){
+  const h = hole(), pts = [];
+  const path = holePath(h);
+  if(path) for(let i=1;i<path.length;i++){ const a = path[i-1], b = path[i], L = dist(a,b), br = bearing(a,b); for(let s0=0; s0<=L; s0+=30) pts.push(...corridorPts(offset(a, br, s0), br)); }
+  if(me && h.green){ const L = dist(me, h.green), br = bearing(me, h.green); for(let s0=0; s0<=L; s0+=30) pts.push(...corridorPts(offset(me, br, s0), br)); }
+  if(!pts.length) return; await imgEnsure(pts); renderBrief(); draw();
+}
+const dirName = b => compass(b).replace("쪽","");
+
+let lastLZ = null;
 function landingZone(from, brg, carry, clubName){
   const h = hole(); if(!from) return null; const P = offset(from, brg, carry), lo = carry - 30, hi = carry + 30;
   const left = [], right = [], center = [];
@@ -1261,14 +1327,20 @@ function landingZone(from, brg, carry, clubName){
     if(Math.abs(off) < 10) center.push({ type:z.type, along }); else (off > 0 ? right : left).push({ type:z.type, off:Math.abs(off) });
   }
   for(const sd of [-1, 1]){ const e = edgeDist(P, brg, sd); if(e!=null && e <= 70) (sd > 0 ? right : left).push({ type:"코스 경계(OB 가능)", off:e }); }
+  const ow = openWidth(P, brg); lastLZ = { hole:S.cur, P, brg, ow };
+  if(ow && !ow.blocked){ if(ow.lo!=null && ow.lo < -5) left.push({ type:"숲(나무)", off:-ow.lo }); if(ow.ro!=null && ow.ro > 5) right.push({ type:"숲(나무)", off:ow.ro }); }
+  if(ow && ow.blocked) center.push({ type:"숲(나무)", along:carry });
   const near = a => a.sort((x,y)=>x.off - y.off)[0] || null; const L = near(left), Rt = near(right);
   const desc = [];
   if(L) desc.push(`왼쪽 ${Math.round(L.off)}미터 ${L.type}`);
   if(Rt) desc.push(`오른쪽 ${Math.round(Rt.off)}미터 ${Rt.type}`);
   if(center.length) desc.push(`가운데 ${Math.round(center[0].along)}미터 ${center[0].type}`);
   let text = `${clubName} 떨어지는 ${Math.round(Math.max(0, lo))}~${Math.round(hi)}미터 구간: ` + (desc.length ? desc.join(", ") : "좌우에 표시된 위험은 없어요");
-  const wt = t => /OB|워터|경계/.test(t) ? 2 : 1; let aim = 0;
-  if(L && Rt){ text += `, 폭 ${Math.round(L.off + Rt.off)}미터`; aim = (Rt.off - L.off)/2 + (wt(L.type) - wt(Rt.type))*4; }
+  const wt = t => /OB|워터|경계/.test(t) ? 2 : /숲/.test(t) ? 1.5 : 1; let aim = 0;
+  if(L && Rt) text += `, 위험 사이 폭 ${Math.round(L.off + Rt.off)}미터`;
+  if(ow && ow.width) text += `. 나무 사이 트인 폭은 약 ${Math.round(ow.width)}미터예요`;
+  else if(ow && !ow.blocked && (ow.lo==null || ow.ro==null)) text += `. ${ow.lo==null && ow.ro==null ? "양쪽" : ow.lo==null ? "왼쪽" : "오른쪽"}으로는 80미터 넘게 트였어요`;
+  if(L && Rt){ aim = (Rt.off - L.off)/2 + (wt(L.type) - wt(Rt.type))*4; }
   else if(L && L.off < 35) aim = Math.min(15, (35 - L.off)/2 + (wt(L.type) - 1)*4);
   else if(Rt && Rt.off < 35) aim = -Math.min(15, (35 - Rt.off)/2 + (wt(Rt.type) - 1)*4);
   aim = Math.round(aim);
@@ -1388,6 +1460,9 @@ function holeBrief(h){
   const head = `${holeLabel(h)}, 파${h.par}` + (L ? `, ${Math.round(L)}미터.` : ".");
   if(!L) return head + (h.green ? " 티 위치가 없어서 길이와 공략은 계산이 어려워요. 코스 탭에서 티를 찍어 주세요." : " 아직 티와 그린 위치가 없어요. 코스 탭에서 찍으면 자세히 브리핑해 드릴게요.");
   parts.push(head);
+  if(h.tee && h.green){ parts.push(`티에서 ${dirName(bearing(h.tee, (h.path && h.path[0]) || h.green))}쪽으로 뻗은 홀이에요.`);
+    const ws = holeWidths(h); if(ws){ const mn = ws.reduce((m,x)=>x.w < m.w ? x : m), mx = Math.max(...ws.map(x=>x.w));
+      parts.push(`나무 사이 트인 폭은 ${Math.round(mn.w)}~${Math.round(mx)}미터, 가장 좁은 곳은 티에서 ${Math.round(mn.s)}미터(${Math.round(mn.w)}미터)예요(위성 사진 기준).`); } }
   const el = holeElevDiff(h);
   if(el!=null && Math.abs(el)>=3) parts.push(`그린이 티보다 ${Math.abs(Math.round(el))}미터 ${el>0?"높은 오르막":"낮은 내리막"} 홀이에요.`);
   const dg = dogleg(h);
@@ -1652,6 +1727,7 @@ function hereBrief(){
     return parts.filter(Boolean).join(" ");
   }
   const pl = playsLike(me, aim, h.gElev);
+  parts.push(`그린은 ${dirName(bearing(me, aim))}쪽이에요.`);
   parts.push(`${g.pin ? "핀" : "그린 중앙"}까지 ${Math.round(pl.d)}미터` + (g.f && g.b ? `, 그린 앞 ${Math.round(dist(me, g.f))}, 뒤 ${Math.round(dist(me, g.b))}미터.` : "."));
   const adj = [];
   if(Math.abs(pl.elev) >= 2) adj.push(`${pl.elev>0 ? "오르막" : "내리막"} ${Math.abs(Math.round(pl.elev))}미터`);
@@ -1716,7 +1792,7 @@ function renderBrief(){
   $("btnPlanShow").hidden = !(plan && !plan.direct);
   $("btnBriefAI").hidden = !S.set.key;
 }
-$("bHere").onclick = ()=>{ briefMode="here"; ensureElev(); renderBrief(); };
+$("bHere").onclick = ()=>{ briefMode="here"; ensureElev(); renderBrief(); imgForHole(); };
 $("bHole").onclick = ()=>{ briefMode="hole"; ensureHoleElevs([hole()]); renderBrief(); };
 $("bCourse").onclick = ()=>{ briefMode="course"; ensureHoleElevs(S.course.holes); renderBrief(); };
 $("btnBriefSpeak").onclick = ()=>{ speak(briefText()); if(!S.set.voice) toast("설정에서 목소리를 켜면 소리로 들려요"); };
@@ -2256,7 +2332,7 @@ async function ask(q){
   q = q.trim(); if(!q) return;
   addMsg("me", q); $("askInput").value = "";
   if(/지형|흐름|높낮이/.test(q)){ await demForHole(); const a = terrainBrief(); addMsg("ai", a); speak(a); return; }
-  if(/브리핑|코스 정보|여기 (어때|정보)|어디쯤|공략|끊어|어프로치/.test(q)){ const a = hereBrief(); addMsg("ai", a); speak(a); return; }
+  if(/브리핑|코스 정보|여기 (어때|정보)|어디쯤|공략|끊어|어프로치|폭|페어웨이|방향|장애물/.test(q)){ const a = hereBrief(); addMsg("ai", a); speak(a); return; }
   if(!S.set.key){ const a = localAnswer(q); addMsg("ai", a); speak(a); return; }
   const bubble = addMsg("ai", "생각 중…");
   try{ const a = await askClaude(q); bubble.textContent = a; speak(a); }
@@ -2571,7 +2647,7 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>setTab(b.data
 function goHole(i){
   const before = S.cur;
   S.cur = Math.max(0, Math.min(S.course.holes.length-1, i)); target = null; $("shotInfo").textContent=""; scHide(); save();
-  briefMode = "hole"; update(); fitHole(); ensureElev(); if(flowOn) demForHole().then(draw);
+  briefMode = "hole"; lastLZ = null; update(); fitHole(); ensureElev(); imgForHole(); if(flowOn) demForHole().then(draw);
   ensureHoleElevs([hole()]).then(()=>{ if(S.set.brief && S.cur===before+1 && !hoState){ const a = wxAlerts(); speak(holeBrief(hole()) + (a[0] ? " " + a[0] + "." : "")); } });
 }
 $("prevHole").onclick = ()=>goHole(S.cur-1);
@@ -2602,6 +2678,7 @@ document.addEventListener("visibilitychange", keepAwake);
 /* 시작 */
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 if("speechSynthesis" in window) speechSynthesis.getVoices();
+setTimeout(()=>imgForHole(), 1500);
 syncSettings(); aiNote(); renderUndo(); setTab("play"); siriRender(); siriPull(false); fitHole(); startGps(); loadWeather(); loadCatalog(); keepAwake();
 if(S.set.swing) swingSet(true).then(ok=>{ if(!ok){ /* 아이폰은 라운드 모드를 누를 때 다시 허락받음 */ } });
 /* 홈 화면 아이콘 길게 누르기 바로가기 (안드로이드): ?do=shot / voice / round */
