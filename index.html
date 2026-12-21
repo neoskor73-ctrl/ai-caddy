@@ -272,7 +272,7 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
       <div class="card" id="briefCard">
         <div class="row" style="gap:6px;align-items:center">
           <h2 style="margin:0;flex:1">브리핑</h2>
-          <button class="seg on" id="bHole">이 홀</button><button class="seg" id="bCourse">골프장 전체</button>
+          <button class="seg" id="bHere">지금 위치</button><button class="seg on" id="bHole">이 홀</button><button class="seg" id="bCourse">골프장 전체</button>
         </div>
         <div class="say" id="briefTxt" style="margin-top:8px;white-space:pre-line"></div>
         <div class="row" style="margin-top:8px">
@@ -528,7 +528,7 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
   <div class="rm-btns">
     <button class="wide" id="rmShot">여기서 샷 +1</button>
     <button id="rmMic">말로 입력</button>
-    <button id="rmSay">캐디 한마디</button>
+    <button id="rmSay">위치 브리핑</button>
     <button id="rmHoleOut">홀 끝</button>
     <button id="rmLock">화면 잠금</button>
   </div>
@@ -1240,12 +1240,95 @@ function courseBrief(){
   else parts.push("목표는 큰 실수 없이 가는 거예요. 어려운 홀은 보기, 쉬운 홀에서 파를 노리세요.");
   return parts.join(" ");
 }
-function briefText(){ return briefMode==="hole" ? holeBrief(hole()) : courseBrief(); }
+
+/* 지금 위치 브리핑: 내가 서 있는 곳 기준으로 거리·바람·앞의 해저드·꺾이는 곳·그린 주변·날씨를 한 번에 */
+function otherHoleNear(h){
+  const curD = h.tee ? segDist(me, h.tee, h.green) : dist(me, h.green);
+  if(curD < 80) return null;
+  let best = null, bd = 1e9;
+  for(const x of S.course.holes){ if(x===h || !x.green) continue; const d = x.tee ? segDist(me, x.tee, x.green) : dist(me, x.green); if(d < bd){ bd = d; best = x; } }
+  return bd < 40 ? best : null;
+}
+function greenSide(p, h){ // 치는 쪽에서 본 그린의 앞·뒤·왼쪽·오른쪽
+  const a = angDiff(bearing(h.green, p), bearing(me, h.green));
+  return Math.abs(a) <= 45 ? "뒤" : Math.abs(a) >= 135 ? "앞" : a > 0 ? "오른쪽" : "왼쪽";
+}
+function hereBrief(){
+  const h = hole();
+  if(!me) return "GPS 위치를 찾는 중이에요. 하늘이 트인 곳에서 잠시 기다린 뒤 다시 눌러 주세요.";
+  if(!h.green) return `${holeLabel(h)}은 그린 위치가 아직 없어서 거리를 알 수 없어요. 코스 탭에서 그린을 찍어 주세요.`;
+  const g = greenPts(h), aim = g.pin || g.c, parts = [];
+  const rh = roundHole(), dG = dist(me, h.green), r = (h.depth||28)/2;
+  const off = otherHoleNear(h); if(off) parts.push(`지금 위치는 ${holeLabel(off)} 근처 같아요. 홀 번호가 맞는지 확인해 주세요.`);
+  const onT = h.tee && dist(me, h.tee) < 35;
+  const where = dG < r + 3 ? "그린 위예요" : onT ? "티잉 구역이에요" : dG < r + 30 ? "그린 주변이에요" : rh.strokes ? `${rh.strokes+1}번째 샷 자리예요` : h.tee ? `티에서 ${Math.round(dist(me, h.tee))}미터 나온 곳이에요` : "코스 위예요";
+  parts.push(`${holeLabel(h)} 파${h.par}, ${where}.`);
+  if(dG < r + 3){ // 그린 위: 핀 거리와 경사만
+    if(g.pin) parts.push(`핀까지 ${Math.round(dist(me, aim))}미터.`);
+    const si = slopeInfo(h, null); if(si) parts.push(si.text);
+    return parts.join(" ");
+  }
+  const pl = playsLike(me, aim, h.gElev);
+  parts.push(`${g.pin ? "핀" : "그린 중앙"}까지 ${Math.round(pl.d)}미터` + (g.f && g.b ? `, 그린 앞 ${Math.round(dist(me, g.f))}, 뒤 ${Math.round(dist(me, g.b))}미터.` : "."));
+  const adj = [];
+  if(Math.abs(pl.elev) >= 2) adj.push(`${pl.elev>0 ? "오르막" : "내리막"} ${Math.abs(Math.round(pl.elev))}미터`);
+  if(weather && Math.abs(pl.wind) >= 2) adj.push(pl.head > 0 ? "맞바람" : "뒷바람");
+  if(Math.abs(pl.temp) >= 3) adj.push(pl.temp > 0 ? "낮은 기온" : "높은 기온");
+  if(pl.rain >= 1) adj.push("비");
+  if(Math.abs(pl.plays - pl.d) >= 2) parts.push(`${adj.length ? adj.join(", ") + " 감안하면 " : ""}실제로는 ${Math.round(pl.plays)}미터예요.`);
+  // 클럽
+  const bag = bagSorted(), longest = bag[0];
+  if(longest && pl.plays > longest.carry + 15 && h.par >= 4){
+    const c = onT ? longest : (bag.find(x=>!/드라이버/.test(x.name)) || longest);
+    parts.push(`한 번에 그린까지는 멀어요. ${c.name}${ro(c.name)} 치면 약 ${Math.max(0, Math.round(pl.d - c.carry))}미터 남아요.`);
+  } else { const pk = pickClub(pl.plays, !onT); if(pk){ parts.push(`추천 클럽은 ${pk.club.name}.`); if(pk.note) parts.push(pk.note + "."); } }
+  // 바람
+  if(weather){
+    if(weather.ws < 1) parts.push("바람은 거의 없어요.");
+    else {
+      const w = [];
+      if(Math.abs(pl.head) >= 0.8) w.push(`${pl.head>0 ? "맞바람" : "뒷바람"} ${Math.abs(pl.head).toFixed(1)}미터`);
+      if(Math.abs(pl.cross) >= 0.8) w.push(`${pl.cross>0 ? "오른쪽" : "왼쪽"}에서 옆바람 ${Math.abs(pl.cross).toFixed(1)}미터`);
+      let t = `바람은 ${w.join(", ") || `${windName(weather.wd)} ${weather.ws.toFixed(1)}미터`}`;
+      if(pl.drift >= 3) t += `, ${pl.cross>0 ? "오른쪽" : "왼쪽"}으로 ${Math.round(pl.drift)}미터 보고 치세요`;
+      if(weather.gust - weather.ws >= 4 && weather.gust < 9) t += `. 돌풍이 ${Math.round(weather.gust)}미터까지 불어요`; // 9 넘으면 아래 날씨 주의에서 말함
+      parts.push(t + ".");
+    }
+  }
+  // 앞의 해저드, 그린 주변
+  const line = bearing(me, aim), ahead = [], around = [];
+  for(const z of hazardsFor(h)){
+    if(z.type==="목표 지점") continue;
+    const d = dist(me, z.p), a = angDiff(bearing(me, z.p), line);
+    if(dist(z.p, h.green) <= r + 25){ around.push(`${greenSide(z.p, h)} ${z.type}`); continue; }
+    if(d > 15 && d < dG && Math.abs(a) < 35) ahead.push({ z, d, side: a > 8 ? "오른쪽" : a < -8 ? "왼쪽" : "정면" });
+  }
+  ahead.sort((x,y)=>x.d - y.d);
+  if(ahead.length) parts.push("앞에 조심할 곳: " + ahead.slice(0,3).map(x=>`${Math.round(x.d)}미터 ${x.side} ${x.z.type}` + (x.side==="정면" && /벙커|워터/.test(x.z.type) ? `, 넘기려면 ${Math.round(x.d + 15)}미터` : "")).join(". ") + ".");
+  else parts.push("앞쪽에 표시된 해저드는 없어요.");
+  // 앞으로 꺾이는 곳
+  const path = holePath(h);
+  if(path && path.length >= 3) for(let i=1;i<path.length-1;i++){
+    const t = angDiff(bearing(path[i], path[i+1]), bearing(path[i-1], path[i])), c = path[i];
+    if(Math.abs(t) >= 20 && dist(c, h.green) < dG - 10 && dist(me, c) > 30){ parts.push(`${Math.round(dist(me, c))}미터 앞에서 ${t>0 ? "오른쪽" : "왼쪽"}으로 꺾여요.`); break; }
+  }
+  if(around.length) parts.push(`그린 주변: ${[...new Set(around)].slice(0,4).join(", ")}.`);
+  const pv = S.round.pins[S.cur]; if(pv==="b") parts.push("오늘 뒤핀이라 넘어가지 않게 주의하세요."); else if(pv==="f") parts.push("오늘 앞핀이에요. 짧으면 붙이기 어려우니 여유 있게.");
+  if(dG < 200){ const si = slopeInfo(h); if(si && si.side) parts.push(si.text); }
+  for(const a of wxAlerts().slice(0,2)) parts.push(a.replace(/m\/s/g, "미터") + ".");
+  let over = 0, played = 0;
+  S.round.holes.forEach((x,i)=>{ if(i!==S.cur && x.strokes){ played++; over += x.strokes - S.course.holes[i].par; } });
+  if(played) parts.push(`지금까지 ${played}홀 ${over>0 ? over + "오버" : over<0 ? -over + "언더" : "이븐"}.`);
+  parts.push(mental());
+  return parts.filter(Boolean).join(" ");
+}
+function briefText(){ return briefMode==="here" ? hereBrief() : briefMode==="hole" ? holeBrief(hole()) : courseBrief(); }
 function renderBrief(){
-  $("bHole").classList.toggle("on", briefMode==="hole"); $("bCourse").classList.toggle("on", briefMode==="course");
+  $("bHere").classList.toggle("on", briefMode==="here"); $("bHole").classList.toggle("on", briefMode==="hole"); $("bCourse").classList.toggle("on", briefMode==="course");
   $("briefTxt").textContent = briefText();
   $("btnBriefAI").hidden = !S.set.key;
 }
+$("bHere").onclick = ()=>{ briefMode="here"; ensureElev(); renderBrief(); };
 $("bHole").onclick = ()=>{ briefMode="hole"; ensureHoleElevs([hole()]); renderBrief(); };
 $("bCourse").onclick = ()=>{ briefMode="course"; ensureHoleElevs(S.course.holes); renderBrief(); };
 $("btnBriefSpeak").onclick = ()=>{ speak(briefText()); if(!S.set.voice) toast("설정에서 목소리를 켜면 소리로 들려요"); };
@@ -1253,8 +1336,8 @@ $("btnBriefAI").onclick = async ()=>{
   const el = $("briefTxt"); const local = briefText(); el.textContent = "Claude가 브리핑을 준비하는 중…";
   const holes = S.course.holes.map(h=>({ 홀:holeLabel(h), 파:h.par, 길이_m: holeLen(h)?Math.round(holeLen(h)):null, 고저차_m: holeElevDiff(h)!=null?Math.round(holeElevDiff(h)):null,
     도그레그: dogleg(h)?`${Math.round(dogleg(h).d)}m에서 ${dogleg(h).t>0?"오른쪽":"왼쪽"}`:null, 해저드: hazOnHole(h).slice(0,6).map(x=>`티에서 ${Math.round(x.d)}m ${x.side} ${x.z.type}`) }));
-  const data = briefMode==="hole" ? { 홀: holes[S.cur], 상황: context(), 기본브리핑: local } : { 골프장:S.course.name, 홀목록:holes, 날씨: weather, 최근라운드: S.history.slice(0,5), 내클럽: S.bag.map(c=>`${c.name} ${c.carry}m`), 기본브리핑: local };
-  const q = briefMode==="hole" ? "이 홀 티샷 전에 캐디가 해 주는 홀 브리핑을 해 주세요. 공략 경로, 조심할 곳, 클럽 선택을 5문장 안으로." : "라운드 시작 전 캐디가 해 주는 골프장 전체 브리핑을 해 주세요. 전체 특징, 조심할 홀, 점수 낼 홀, 오늘 날씨에 맞춘 전략을 8문장 안으로.";
+  const data = briefMode!=="course" ? { 홀: holes[S.cur], 상황: context(), 기본브리핑: local } : { 골프장:S.course.name, 홀목록:holes, 날씨: weather, 최근라운드: S.history.slice(0,5), 내클럽: S.bag.map(c=>`${c.name} ${c.carry}m`), 기본브리핑: local };
+  const q = briefMode==="here" ? "지금 내가 서 있는 자리에서 캐디가 해 주는 브리핑을 해 주세요. 남은 거리와 실제로 칠 거리, 바람, 앞에 조심할 곳, 클럽과 공략을 5문장 안으로." : briefMode==="hole" ? "이 홀 티샷 전에 캐디가 해 주는 홀 브리핑을 해 주세요. 공략 경로, 조심할 곳, 클럽 선택을 5문장 안으로." : "라운드 시작 전 캐디가 해 주는 골프장 전체 브리핑을 해 주세요. 전체 특징, 조심할 홀, 점수 낼 홀, 오늘 날씨에 맞춘 전략을 8문장 안으로.";
   try{ const a = (await callClaude([{ role:"user", content:`[자료]\n${JSON.stringify(data)}\n\n[요청]\n${q}` }])) || local; el.textContent = a; speak(a); }
   catch(e){ el.textContent = local; toast(e && e.status===401 ? "Claude 키가 맞지 않아요" : "Claude에 연결하지 못해 기본 브리핑을 보여 드려요"); }
 };
@@ -1518,7 +1601,7 @@ $("btnRoundMode").onclick = rmOpen;
 $("rmClose").onclick = rmClose;
 $("rmShot").onclick = ()=>$("btnShot").onclick();
 $("rmHoleOut").onclick = ()=>$("btnHoled").onclick();
-$("rmSay").onclick = ()=>{ const a = wxAlerts(); speak(adviceText() + (a[0] ? " " + a[0] + "." : "")); };
+$("rmSay").onclick = ()=>{ const t = hereBrief(); speak(t); toast(S.set.voice ? "위치 브리핑을 읽는 중" : t); };
 $("rmMic").onclick = ()=>listen(alts=>{
   const par = hole().par;
   for(const t of alts){ const r = parseScore(t, par);
@@ -1782,6 +1865,7 @@ function localAnswer(q){
 async function ask(q){
   q = q.trim(); if(!q) return;
   addMsg("me", q); $("askInput").value = "";
+  if(/브리핑|코스 정보|여기 (어때|정보)|어디쯤/.test(q)){ const a = hereBrief(); addMsg("ai", a); speak(a); return; }
   if(!S.set.key){ const a = localAnswer(q); addMsg("ai", a); speak(a); return; }
   const bubble = addMsg("ai", "생각 중…");
   try{ const a = await askClaude(q); bubble.textContent = a; speak(a); }
