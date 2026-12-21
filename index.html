@@ -933,7 +933,8 @@ function draw(){
     L.polyline([A, B], { color:"#F2C230", weight:3, dashArray:"6 5", opacity:.95, interactive:false }).addTo(layer);
     for(const q of [A, B]) L.circle(q, { radius:2, color:"#F2C230", weight:2, fillOpacity:1, interactive:false }).addTo(layer);
     L.marker(offset(z.P, z.brg+90, (lo+ro)/2), { icon:L.divIcon({ className:"", html:"", iconSize:[0,0] }), interactive:false }).addTo(layer)
-      .bindTooltip(z.ow.width ? `트인 폭 ${Math.round(z.ow.width)}m` : "트인 폭 80m+", { permanent:true, direction:"top", className:"lbl s" });
+      .bindTooltip(z.ow.width ? `트인 폭 ${Math.round(z.ow.width)}m`
+        : `${z.ow.lo!=null ? "왼쪽 숲 " + Math.round(Math.abs(z.ow.lo)) + "m" : "왼쪽 80m+"} · ${z.ow.ro!=null ? "오른쪽 숲 " + Math.round(Math.abs(z.ow.ro)) + "m" : "오른쪽 80m+"}`, { permanent:true, direction:"top", className:"lbl s" });
   }
   if(flowOn) for(const f of flowArrows()){
     if(f.g.pct < 3) continue;
