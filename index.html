@@ -178,6 +178,12 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
 #sc button{border:0;border-radius:12px;padding:12px 14px;font-weight:700;font-size:16px}
 #scYes{background:#1F6B3A;color:#fff}
 #scNo{background:#2B3A2F;color:#ddd}
+/* Siri 기록 */
+#siriSteps ol{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+#siriSteps li ul{padding-left:16px;margin:4px 0 0}
+#siriSteps code,#siriTokTxt{font-family:ui-monospace,monospace;background:var(--surface2);border-radius:6px;padding:1px 5px;word-break:break-all}
+#siriCodeBox{width:100%;height:120px;font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg)}
+#siriLog div{padding:3px 0;border-bottom:1px solid var(--line);font-size:14px}
 /* 사진으로 스코어 읽기 */
 .ptab input{width:38px;padding:4px 2px;text-align:center;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);font:inherit}
 .ptab td.diff input{border:2px solid var(--danger);color:var(--danger);font-weight:700}
@@ -334,6 +340,11 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
         <h2>스코어카드 <span id="totalTxt" class="pill"></span></h2>
         <div class="tablewrap"><table id="scoreTable"></table></div>
       </div>
+      <div class="card" id="siriLogCard" hidden>
+        <div class="headrow"><h3 style="margin:0">Siri로 받은 기록</h3><button class="btn sm" id="btnSiriPull" style="flex:none">지금 가져오기</button></div>
+        <div class="note" id="siriLogNote" style="margin:6px 0">앱을 열 때 자동으로 가져와요. 타수를 말하면 그 홀이 끝난 것으로 보고 다음 홀로 넘어가요.</div>
+        <div id="siriLog"></div>
+      </div>
       <div class="card" id="photoCard">
         <h3>사진으로 스코어 읽기</h3>
         <div class="note">종이 스코어카드나 다른 앱의 스코어 화면을 찍어 올리면 Claude가 홀별 타수를 읽어 표로 보여 줘요. 표를 확인하고 고친 뒤에 저장돼요. 내 기록과 다른 칸은 빨갛게 보여요. (설정에 Anthropic 키가 있어야 해요)</div>
@@ -450,6 +461,38 @@ body.overlay .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
         <div class="note">멈춤·스윙 감지는 기록하지 않고 위쪽에 "샷 +1" 단추만 띄워요. 카트로 이동하다 선 곳, 그린 위는 묻지 않아요. 스윙 감지는 연습 스윙도 잡을 수 있어서 기본으로 꺼 두었어요.</div>
         <div class="field"><label for="sRate">말 빠르기</label><input id="sRate" type="range" min="0.7" max="1.4" step="0.1"></div>
       </div>
+      <div class="card stack" id="siriCard">
+        <h2>Siri로 화면 끈 채 기록 (아이폰)</h2>
+        <p class="note" style="margin:0">"Siri야, 타수 기록" → "보기"처럼 말하면 휴대폰을 꺼내지 않아도 기록이 쌓이고, 다음에 이 앱을 열 때 홀 순서대로 들어가요. "Siri야, 샷 기록"은 그 자리 위치까지 남겨서 샷 거리도 나와요. 처음 한 번만 아래 순서대로 준비해 주세요(15분쯤, 컴퓨터가 편해요).</p>
+        <details id="siriSteps"><summary><b>준비 순서 보기</b></summary>
+          <ol>
+            <li>아래 <b>"① 설치용 코드 복사"</b>를 누릅니다. (복사가 안 되면 나타나는 칸의 글을 모두 선택해 복사)</li>
+            <li>브라우저에서 <code>script.google.com</code>에 구글 계정으로 들어가 <b>새 프로젝트</b>를 만들고, 원래 있던 글을 모두 지운 뒤 붙여 넣고 저장(디스크 모양)을 누릅니다.</li>
+            <li>오른쪽 위 <b>배포 → 새 배포</b> → 유형 선택(톱니바퀴)에서 <b>웹 앱</b> → "다음 사용자 인증 정보로 실행: <b>나</b>", "액세스 권한이 있는 사용자: <b>모든 사용자</b>" → <b>배포</b>.
+              <ul><li>권한 허용 창이 뜨면 내 계정 → <b>고급</b> → "…(으)로 이동(안전하지 않음)" → <b>허용</b>. 내가 직접 만든 코드라서 뜨는 경고예요.</li></ul></li>
+            <li>나온 <b>웹 앱 URL</b>(…/exec 로 끝나는 주소)을 복사해 아래 ② 칸에 붙여 넣고 <b>연결 확인</b>을 누릅니다.</li>
+            <li>아이폰 <b>단축어</b> 앱 → 오른쪽 위 + → 이름을 <b>타수 기록</b>으로:
+              <ul>
+                <li><b>입력 요청</b> 추가 (질문: "몇 타?", 종류: 텍스트)</li>
+                <li><b>URL의 콘텐츠 가져오기</b> 추가 → URL 자리에 웹 앱 주소 → 펼쳐서 방법 <b>POST</b>, 요청 본문 <b>양식</b> → 필드 3개: <code>k</code> = ③ 비밀번호, <code>add</code> = <code>1</code>, <code>text</code> = 변수 "제공된 입력"</li>
+                <li><b>결과 보기</b> 추가 → Siri가 "기록했어요. 보기"라고 읽어 줘요</li>
+              </ul></li>
+            <li>단축어 하나 더, 이름 <b>샷 기록</b>:
+              <ul>
+                <li><b>현재 위치 가져오기</b> 추가</li>
+                <li><b>URL의 콘텐츠 가져오기</b> → POST, 양식 필드 5개: <code>k</code> = ③ 비밀번호, <code>add</code> = <code>1</code>, <code>kind</code> = <code>shot</code>, <code>lat</code> = 변수 "현재 위치"를 눌러 <b>위도</b>, <code>lng</code> = 같은 방법으로 <b>경도</b></li>
+                <li><b>결과 보기</b> 추가</li>
+              </ul></li>
+            <li>라운드 중: 샷마다 "Siri야, 샷 기록", 홀을 마치면 "Siri야, 타수 기록" → "보기 퍼트 둘", "다섯 타", "3번홀 파"처럼 말해요. 처음 쓸 때 위치·잠금 화면 사용을 허락해 달라고 물으면 허용해 주세요.</li>
+          </ol>
+        </details>
+        <div class="row"><button class="btn sm" id="btnSiriCode">① 설치용 코드 복사</button></div>
+        <textarea id="siriCodeBox" readonly hidden aria-label="설치용 코드"></textarea>
+        <div class="field"><label for="sSiriUrl">② 웹 앱 주소</label><input id="sSiriUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" inputmode="url"></div>
+        <div class="row"><button class="btn sm" id="btnSiriTest">연결 확인</button><button class="btn sm" id="btnSiriOff">연결 끊기</button></div>
+        <div class="note" id="siriState"></div>
+        <div class="note">③ 단축어에 넣을 비밀번호: <span id="siriTokTxt"></span> <button class="btn sm" id="btnSiriTok" style="min-width:0;flex:none;padding:6px 10px">복사</button></div>
+      </div>
       <div class="card stack">
         <h2>Claude 연결 (선택)</h2>
         <p class="note" style="margin:0">키가 없어도 거리·클럽·바람 계산과 캐디 한마디는 모두 됩니다. 키를 넣으면 자유롭게 질문하는 AI 캐디가 켜져요. 키는 이 휴대폰에만 저장되고, 질문할 때만 Anthropic으로 보내집니다.</p>
@@ -536,7 +579,7 @@ function defaults(){
   return { courses:{[c.id]:c}, courseId:c.id,
     bag: DEFAULT_BAG.map(([name,carry])=>({name,carry,log:[]})),
     round: newRound(18), cur: 0, history: [],
-    set: { voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, stopask:true, swing:false, rate:1.05, key:"", bet:1000, dbl:"0" } };
+    set: { voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, stopask:true, swing:false, rate:1.05, key:"", siriUrl:"", siriTok:"", bet:1000, dbl:"0" } };
 }
 let S;
 function hydrate(raw){
@@ -546,7 +589,7 @@ function hydrate(raw){
   }
   delete s.course;
   if(!s.elevV2){ for(const c of Object.values(s.courses)) for(const h of c.holes){ h.gElev = null; delete h.tElev; } s.elevV2 = true; } // 높이 계산 방식 변경
-  s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, stopask:true, swing:false, rate:1.05, key:"", bet:1000, dbl:"0" }, s.set||{});
+  s.history = s.history || []; s.set = Object.assign({ voice:true, auto:false, detect:true, brief:true, agreen:true, hoask:true, tlearn:true, stopask:true, swing:false, rate:1.05, key:"", siriUrl:"", siriTok:"", bet:1000, dbl:"0" }, s.set||{});
   s.round.pins = s.round.pins || {}; s.round.mates = s.round.mates || [];
   if(!s.courses[s.courseId]) s.courseId = Object.keys(s.courses)[0];
   Object.defineProperty(s, "course", { get(){ return this.courses[this.courseId]; }, enumerable:false, configurable:true });
@@ -1428,7 +1471,7 @@ async function swingSet(on){
 
 /* ================= 라운드 모드 ================= */
 let rmOn = false;
-function rmOpen(){ rmOn = true; $("rm").hidden = false; keepAwake(); rmRender(); if(!weather) loadWeather(); if(S.set.swing && !swingOn) swingSet(true); }
+function rmOpen(){ siriPull(false); rmOn = true; $("rm").hidden = false; keepAwake(); rmRender(); if(!weather) loadWeather(); if(S.set.swing && !swingOn) swingSet(true); }
 function rmClose(){ rmOn = false; $("rm").hidden = true; $("rmCover").hidden = true; }
 function windLine(pl){
   if(!weather) return "바람 정보를 받는 중이에요";
@@ -1580,8 +1623,8 @@ const RESETS = {
     fn:()=>{ archiveRound(); const mates = S.round.mates.map(m=>({name:m.name, s:Array(S.course.holes.length).fill(0)})); S.round = newRound(S.course.holes.length); S.round.mates = mates; S.cur = 0; } },
   course: { msg:"이 골프장의 모든 홀에서 직접 찍은 그린·티·해저드·경사 표시를 지워요. 공개 지도 자료는 남아요.", label:"골프장 위치 모두 지우기",
     fn:()=>{ for(const h of S.course.holes){ h.green = null; h.tee = null; h.hazards = []; h.gElev = null; delete h.tElev; delete h.slope; delete h.slopeUser; } S.round.pins = {}; } },
-  all: { msg:"골프장 위치·스코어·지난 라운드·클럽 거리·설정을 모두 처음 상태로 돌려요(Claude 키는 그대로).", label:"앱 전체 초기화",
-    fn:()=>{ const key = S.set.key; S = hydrate(defaults()); S.set.key = key; } }
+  all: { msg:"골프장 위치·스코어·지난 라운드·클럽 거리·설정을 모두 처음 상태로 돌려요(Claude 키와 Siri 연결은 그대로).", label:"앱 전체 초기화",
+    fn:()=>{ const { key, siriUrl, siriTok } = S.set; S = hydrate(defaults()); Object.assign(S.set, { key, siriUrl, siriTok }); } }
 };
 let resetKind = null;
 document.querySelectorAll("[data-reset]").forEach(b=>b.onclick = ()=>{ resetKind = b.dataset.reset; $("resetMsg").textContent = RESETS[resetKind].msg + " 실수해도 되돌리기로 살릴 수 있어요."; $("resetConfirm").hidden = false; });
@@ -1751,6 +1794,143 @@ async function ask(q){
 }
 $("btnAsk").onclick = ()=>ask($("askInput").value);
 
+
+/* ================= Siri로 화면 끈 채 기록 (아이폰 단축어 + 구글 앱스 스크립트 저장소) ================= */
+const GAS_CODE = `// 나의 AI 캐디 - Siri 기록 저장소 (구글 앱스 스크립트)
+// 이 코드는 내 구글 계정 안에서만 돌아가요. 비밀번호(TOKEN)를 아는 사람만 기록을 넣고 볼 수 있어요.
+var TOKEN = "@@TOKEN@@";
+function doGet(e) { return handle(e); }
+function doPost(e) { return handle(e); }
+function handle(e) {
+  var p = (e && e.parameter) || {};
+  if (p.k !== TOKEN) return json({ ok: false, error: "token" });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var list = JSON.parse(props.getProperty("ev") || "[]");
+    if (p.add) {
+      var ev = { id: String(Date.now()) + "-" + Math.floor(Math.random() * 1000000), t: Date.now(),
+        kind: p.kind === "shot" ? "shot" : "score", text: String(p.text || "").slice(0, 80) };
+      var lat = parseFloat(String(p.lat || "").replace(",", ".")), lng = parseFloat(String(p.lng || "").replace(",", "."));
+      if (isFinite(lat) && isFinite(lng)) { ev.lat = lat; ev.lng = lng; }
+      list.push(ev);
+      while (JSON.stringify(list).length > 8000) list.shift();
+      props.setProperty("ev", JSON.stringify(list));
+      var say = ev.kind === "shot" ? (ev.lat !== undefined ? "샷 기록했어요." : "샷 기록했어요. 위치는 못 받았어요.") : "기록했어요. " + ev.text;
+      return ContentService.createTextOutput(say);
+    }
+    if (p.del) {
+      var ids = String(p.del).split(",");
+      list = list.filter(function (x) { return ids.indexOf(x.id) < 0; });
+      props.setProperty("ev", JSON.stringify(list));
+      return json({ ok: true });
+    }
+    return json({ ok: true, list: list });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+`;
+function siriTok(){
+  if(!S.set.siriTok){ const a = new Uint8Array(9); crypto.getRandomValues(a); S.set.siriTok = [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); save(); }
+  return S.set.siriTok;
+}
+async function copyText(t, okMsg){
+  try{ await navigator.clipboard.writeText(t); toast(okMsg); return true; }catch(e){ return false; }
+}
+async function siriFetch(params){
+  const u = new URL(S.set.siriUrl); u.searchParams.set("k", siriTok());
+  for(const [k,v] of Object.entries(params||{})) u.searchParams.set(k, v);
+  const r = await fetch(u.toString(), { redirect:"follow", cache:"no-store" });
+  if(!r.ok) throw new Error("http " + r.status);
+  let j; try{ j = await r.json(); }catch(e){ throw Object.assign(new Error("not json"), { notJson:true }); }
+  if(!j.ok) throw Object.assign(new Error(j.error||"fail"), { token: j.error==="token" });
+  return j;
+}
+function siriErr(e){
+  return e.token ? "비밀번호가 맞지 않아요. ① 설치용 코드를 다시 복사해 붙여 넣고 '새 배포'를 해 주세요."
+    : e.notJson ? "주소는 열리는데 기록 저장소 답이 아니에요. 배포할 때 '액세스 권한: 모든 사용자'로 했는지 확인해 주세요."
+    : "Siri 기록 저장소에 연결하지 못했어요. 주소와 전파를 확인해 주세요.";
+}
+let siriBusy = false;
+async function siriPull(manual){
+  if(!S.set.siriUrl || siriBusy) return; siriBusy = true;
+  try{
+    const j = await siriFetch(); const list = j.list || [];
+    const seen = new Set(S.siriSeen || []); const fresh = list.filter(e=>!seen.has(e.id));
+    if(fresh.length) siriApply(fresh); else if(manual) toast("새로 받은 Siri 기록이 없어요");
+    if(list.length) await siriFetch({ del: list.map(e=>e.id).join(",") }).catch(()=>{});
+  }catch(e){ if(manual) toast(siriErr(e)); }
+  finally{ siriBusy = false; }
+}
+/* 받은 기록을 시간 순서대로: 샷은 지금 홀에 쌓고, 타수를 말하면 그 홀을 끝내고 다음 홀로 */
+function siriApply(evs){
+  evs = evs.slice().sort((a,b)=>a.t-b.t);
+  checkpoint("Siri 기록 가져오기");
+  const n = S.course.holes.length; let hi = S.cur; const lines = [];
+  while(hi < n-1 && S.round.holes[hi].ok) hi++;
+  const openShot = i => [...S.round.shots].reverse().find(s=>s.hole===i && !s.dist);
+  for(const ev of evs){
+    const tm = new Date(ev.t).toTimeString().slice(0,5);
+    if(ev.kind==="shot"){
+      const rh = S.round.holes[hi];
+      if(ev.lat!=null && ev.lng!=null){
+        const p = [Number(ev.lat), Number(ev.lng)]; const prev = openShot(hi);
+        if(prev) prev.dist = Math.round(dist(prev.p, p));
+        S.round.shots.push({ hole:hi, p, club:"Siri 기록", at:ev.t });
+      }
+      rh.strokes = (rh.strokes||0) + 1;
+      lines.push(`${tm} ${holeLabel(S.course.holes[hi])} 샷 (${rh.strokes}타째)` + (ev.lat==null ? " · 위치 없음" : ""));
+      continue;
+    }
+    let text = String(ev.text||""); const hm = text.match(/(\d+)\s*번\s*홀/);
+    if(hm){ const k = Number(hm[1]) - 1; if(k>=0 && k<n) hi = k; text = text.replace(hm[0], " "); }
+    const h = S.course.holes[hi], rh = S.round.holes[hi]; const r = parseScore(text, h.par);
+    if(r.s==null){ lines.push(`${tm} "${ev.text}" — 타수를 못 알아들었어요. 스코어 탭에서 직접 넣어 주세요`); continue; }
+    const prev = openShot(hi); if(prev && h.green) prev.dist = Math.round(dist(prev.p, h.green));
+    rh.strokes = r.s; rh.putts = r.p!=null ? Math.min(r.p, r.s) : Math.min(rh.putts||2, r.s);
+    rh.gir = r.s - rh.putts <= h.par - 2; rh.ok = true; rh.unconf = false;
+    lines.push(`${tm} ${holeLabel(h)} ${scoreName(r.s - h.par)} ${r.s}타 · 퍼트 ${rh.putts}`);
+    if(hi < n-1) hi++;
+  }
+  S.cur = hi; S.siriSeen = (S.siriSeen||[]).concat(evs.map(e=>e.id)).slice(-300);
+  S.siriLog = { at:Date.now(), lines }; save();
+  target = null; update(); fitHole(); renderScore();
+  toast(`Siri 기록 ${evs.length}개를 넣었어요`, "되돌리기", undo);
+}
+function siriRender(){
+  const on = !!S.set.siriUrl;
+  $("siriLogCard").hidden = !on && !(S.siriLog && S.siriLog.lines.length);
+  const box = $("siriLog"); box.innerHTML = "";
+  const lg = S.siriLog;
+  if(lg && lg.lines.length){
+    const h = document.createElement("div"); h.className = "note"; h.textContent = `마지막으로 가져온 때: ${new Date(lg.at).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}`; box.appendChild(h);
+    for(const l of lg.lines){ const d = document.createElement("div"); d.textContent = l; box.appendChild(d); }
+  }
+  $("siriTokTxt").textContent = siriTok();
+  $("sSiriUrl").value = S.set.siriUrl || "";
+  if(!on) $("siriState").textContent = "아직 연결 안 됨";
+}
+$("btnSiriCode").onclick = async ()=>{
+  const code = GAS_CODE.replace("@@TOKEN@@", siriTok());
+  const box = $("siriCodeBox"); box.value = code;
+  if(!(await copyText(code, "설치용 코드를 복사했어요. script.google.com에 붙여 넣으세요"))){ box.hidden = false; box.focus(); box.select(); toast("칸의 글을 모두 선택해 복사해 주세요"); }
+};
+$("btnSiriTok").onclick = async ()=>{ if(!(await copyText(siriTok(), "비밀번호를 복사했어요"))) toast("비밀번호를 보고 직접 적어 주세요"); };
+$("btnSiriTest").onclick = async ()=>{
+  const v = $("sSiriUrl").value.trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(v)){ $("siriState").textContent = "웹 앱 주소는 https://script.google.com/macros/s/…/exec 모양이에요."; return; }
+  S.set.siriUrl = v; save(); $("siriState").textContent = "확인하는 중…";
+  try{ const j = await siriFetch(); $("siriState").textContent = `연결됐어요. 가져올 기록 ${ (j.list||[]).length }개. 이제 단축어를 만들어 주세요(준비 순서 5~6번).`; siriRender(); siriPull(false); }
+  catch(e){ $("siriState").textContent = siriErr(e); }
+};
+$("btnSiriOff").onclick = ()=>{ S.set.siriUrl = ""; save(); siriRender(); toast("Siri 기록 연결을 끊었어요"); };
+$("btnSiriPull").onclick = ()=>siriPull(true);
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") siriPull(false); });
+setInterval(()=>{ if(document.visibilityState==="visible") siriPull(false); }, 60000);
+
 /* ================= 사진으로 스코어 읽기 (Claude) ================= */
 async function loadSdk(){ if(!Anthropic){ const mod = await import("https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.17.0/+esm"); Anthropic = mod.default || mod.Anthropic; } }
 async function shrinkImage(file){
@@ -1908,7 +2088,8 @@ function setTab(t){
   document.querySelector("main").scrollTop = 0;
   if(t==="bag") renderBag();
   if(t==="course"){ renderCourseList(); if(tool==="measure" || tool==="pin") tool = hole().green ? "hazard" : "green"; }
-  if(t==="set") renderUndo();
+  if(t==="set"){ renderUndo(); siriRender(); }
+  if(t==="score") siriRender();
   renderTools(); update(); setTimeout(()=>map.invalidateSize(),50);
 }
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>setTab(b.dataset.t));
@@ -1946,7 +2127,7 @@ document.addEventListener("visibilitychange", keepAwake);
 /* 시작 */
 if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 if("speechSynthesis" in window) speechSynthesis.getVoices();
-syncSettings(); aiNote(); renderUndo(); setTab("play"); fitHole(); startGps(); loadWeather(); loadCatalog(); keepAwake();
+syncSettings(); aiNote(); renderUndo(); setTab("play"); siriRender(); siriPull(false); fitHole(); startGps(); loadWeather(); loadCatalog(); keepAwake();
 if(S.set.swing) swingSet(true).then(ok=>{ if(!ok){ /* 아이폰은 라운드 모드를 누를 때 다시 허락받음 */ } });
 /* 홈 화면 아이콘 길게 누르기 바로가기 (안드로이드): ?do=shot / voice / round */
 (function(){
